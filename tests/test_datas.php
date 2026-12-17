@@ -1,6 +1,6 @@
 <?php
 /**
- * Testa o motivo obrigatório ao alterar datas (#6). SOMENTE em ambiente de testes.
+ * Testa o motivo obrigatório ao alterar o agendamento (login, datas, grupo, caixa) ou excluí-lo. SOMENTE em ambiente de testes.
  * Uso: php plugins/timeaccess/tests/test_datas.php --ambiente-de-teste <raiz_do_glpi>
  */
 require __DIR__ . '/bootstrap.php';
@@ -77,14 +77,46 @@ check(ag($id)['end_date'] === $d(65), 'alteração recusada');
 (new Agendamento())->update(['id' => $id, 'end_date' => $d(90), '_motivo_alteracao' => 'x', '_chamado_solicitacao' => 999999]);
 check(ag($id)['end_date'] === $d(65), 'chamado inexistente também é recusado');
 
-echo "\n== Sem mudança de data\n";
+echo "\n== Sem mudança nos campos sensíveis\n";
 $n = count(fus($t_origem));
 (new Agendamento())->update(['id' => $id, 'comment' => 'só o comentário']);
 check(ag($id)['comment'] === 'só o comentário', 'comentário alterado sem pedir motivo');
-(new Agendamento())->update(['id' => $id, 'grupo_sharepoint' => 'SP-OUTRO', '_mudancas_datas' => ['end_date' => ['2000-01-01', '2099-01-01']], '_motivo_alteracao' => 'falso']);
-check(count(fus($t_origem)) === $n, 'nenhum acompanhamento (nem com "_mudancas_datas" forjado)');
+(new Agendamento())->update(['id' => $id, 'comment' => 'outro', '_mudancas' => ['end_date' => ['2000-01-01', '2099-01-01']], '_motivo_alteracao' => 'falso']);
+check(count(fus($t_origem)) === $n, 'nenhum acompanhamento (nem com "_mudancas" forjado)');
+
+echo "\n== Login, grupo e caixa também exigem motivo\n";
+(new Agendamento())->update(['id' => $id, 'grupo_sharepoint' => 'SP-TROCADO']);
+check(ag($id)['grupo_sharepoint'] === 'SP-TESTE', 'grupo NÃO muda sem motivo');
+(new Agendamento())->update(['id' => $id, 'login_usuario' => 'outra.pessoa']);
+check(ag($id)['login_usuario'] === 'maria.prorroga', 'login NÃO muda sem motivo');
+(new Agendamento())->update(['id' => $id, 'end_date' => $d(70), '_motivo_alteracao' => ['vetor']]);
+check(ag($id)['end_date'] === $d(65), 'motivo que não é texto é recusado');
+(new Agendamento())->update(['id' => $id, 'end_date' => $d(70), '_motivo_alteracao' => 'x', '_chamado_solicitacao' => ['1']]);
+check(ag($id)['end_date'] === $d(65), 'chamado da solicitação que não é número é recusado');
+(new Agendamento())->update(['id' => $id, 'grupo_sharepoint' => 'SP-NOVO', 'caixa_compartilhada' => 'caixa@x', '_motivo_alteracao' => 'Grupo renomeado no AD']);
+$f = ag($id);
+check($f['grupo_sharepoint'] === 'SP-NOVO' && $f['caixa_compartilhada'] === 'caixa@x', 'grupo e caixa alterados com motivo');
+$todos = fus($t_origem); $ultimo = end($todos);
+$txt = html_entity_decode(strip_tags(str_replace('<br>', ' / ', $ultimo['content'])));
+info('acompanhamento: ' . $txt);
+check(str_contains($txt, 'SP-TESTE → SP-NOVO') && str_contains($txt, '- → caixa@x') && str_contains($txt, 'Motivo: Grupo renomeado no AD'), 'acompanhamento mostra o antes e depois de cada campo');
+
+echo "\n== Exclusão de agendamento pendente\n";
+$n = count(fus($t_origem));
+(new Agendamento())->delete(['id' => $id], true);
+check(ag($id) !== [], 'NÃO exclui sem motivo');
+(new Agendamento())->delete(['id' => $id, '_motivo_alteracao' => 'Usuário desligado; acesso removido manualmente'], true);
+check(ag($id) === [], 'exclui com motivo');
+$todos = fus($t_origem); $ultimo = end($todos);
+$txt = html_entity_decode(strip_tags(str_replace('<br>', ' / ', $ultimo['content'])));
+info('acompanhamento: ' . $txt);
+check(count($todos) === $n + 1 && str_contains($txt, 'excluído por') && str_contains($txt, 'Motivo: Usuário desligado') && (int) $ultimo['users_id'] === $tech->getID(), 'acompanhamento da exclusão com autor e motivo');
+$tk = new Ticket(); $tk->getFromDB($t_origem);
+check((int) $tk->fields['status'] === CommonITILObject::SOLVED, 'chamado de origem continua solucionado');
 
 echo "\n== Telas e ação em massa\n";
+ta_login('tech');
+$id = (int) (new Agendamento())->add(['tickets_id' => $t_origem, 'login_usuario' => 'tela', 'begin_date' => $d(0), 'end_date' => $d(9), 'grupo_sharepoint' => 'SP']);
 $a = new Agendamento(); $a->getFromDB($id);
 ob_start(); $a->showForm($id); $html = ob_get_clean();
 check(str_contains($html, '_motivo_alteracao') && str_contains($html, '_chamado_solicitacao'), 'formulário tem os campos de motivo e chamado da solicitação');

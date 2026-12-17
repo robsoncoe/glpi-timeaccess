@@ -84,14 +84,14 @@ php front/cron.php --force gerarRevogacoes
 
 O resultado aparece na aba **Logs** da ação automática e em `files/_log/cron.log`.
 
-### Prorrogar ou alterar o período de um acesso
+### Alterar, prorrogar ou excluir um agendamento
 
-Abra o agendamento (ícone de lápis na aba do chamado ou em Assistência > Agendamento de acessos), altere a data e preencha:
+Abra o agendamento (ícone de lápis na aba do chamado ou em Assistência > Agendamento de acessos), faça a alteração e preencha:
 
-- **Motivo da alteração** (obrigatório sempre que a data início ou fim muda);
-- **Chamado da solicitação** (opcional): o número do chamado que pediu a prorrogação. Ele é relacionado ao chamado de origem.
+- **Motivo da alteração ou exclusão**: obrigatório ao alterar o login, as datas, o grupo do SharePoint ou a caixa compartilhada, e ao excluir o agendamento (botão Excluir permanentemente). Alterar só o comentário não pede motivo;
+- **Chamado da solicitação** (opcional): o número do chamado que pediu a alteração, por exemplo uma prorrogação. Ele é relacionado ao chamado de origem.
 
-Um acompanhamento privado é adicionado ao chamado de origem com quem alterou, as datas antigas e novas e o motivo, sem reabrir o chamado. Alterar só o grupo, a caixa ou o comentário não pede motivo.
+Um acompanhamento privado é adicionado ao chamado de origem com quem alterou, o valor antigo e o novo de cada campo e o motivo, sem reabrir o chamado. Na exclusão, o acompanhamento registra o que seria revogado e avisa que o chamado de revogação não será gerado.
 
 ### Quando a revogação falha
 
@@ -148,9 +148,9 @@ Os testes **criam categorias, grupos, usuários, chamados e agendamentos e alter
 | Teste | O que verifica |
 |---|---|
 | `test_integracao.php` | Funcionamento geral: configuração, aba, validações, geração das revogações, deslocamentos, calendário, telas e expurgo |
-| `test_seguranca.php` | Ataques conhecidos: campos de controle forjados, lixeira/expurgo, lista vazando chamados de outras filas, solicitante, perfis permitidos e limites dos campos |
+| `test_seguranca.php` | Ataques conhecidos: campos de controle forjados (formulário e chamada direta/API), lixeira/expurgo, lista vazando chamados de outras filas, solicitante, perfis permitidos e limites dos campos |
 | `test_falha.php` | Status "Falha na revogação": tentativas, motivo (também no modo cron), acompanhamento sem reabrir o chamado e conclusão quando o problema é resolvido |
-| `test_datas.php` | Motivo obrigatório ao alterar datas, acompanhamento com o autor, chamado da solicitação e bloqueio na ação em massa |
+| `test_datas.php` | Motivo obrigatório ao alterar ou excluir o agendamento, acompanhamento com o autor, chamado da solicitação e bloqueio na ação em massa |
 
 ```bash
 # Integração (faz login com usuário e senha)

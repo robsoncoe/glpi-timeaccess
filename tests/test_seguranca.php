@@ -176,6 +176,30 @@ prova($tenta(['login_usuario' => 'nome.sobrenome@empresa.com.br']) <= 0, '[regre
 prova($tenta(['grupo_sharepoint' => str_repeat('g', 256)]) !== 0, 'grupo SharePoint de 256 caracteres não é recusado de forma amigável');
 prova($tenta(['comment' => str_repeat('c', 5001)]) !== 0, 'comentário acima de 5000 caracteres não é recusado');
 
+// ------------------------------------------------------------------ Verificação 2
+echo "\n== Verificação 2a: campos de controle por chamada direta (API REST, ação em massa)\n";
+ta_login('tech');
+$alvo = (int) (new Agendamento())->add($base($t5, 'v2.api', 20) + ['tentativas' => 7, 'ultimo_erro' => 'forjado', 'status' => 2,
+    'tickets_id_revogacao' => 1, 'users_id' => 2, 'date_creation' => '2000-01-01 00:00:00']);
+$f = agend($alvo);
+prova((int) $f['tentativas'] !== 0 || (string) $f['ultimo_erro'] !== '' || (int) $f['status'] !== 1 || (int) $f['users_id'] === 2 || str_starts_with((string) $f['date_creation'], '2000'),
+    'criação aceita campos de controle (tentativas, erro, status, autor, data de registro)');
+(new Agendamento())->update(['id' => $alvo, 'tentativas' => 99, 'ultimo_erro' => 'forjado', 'date_creation' => '2000-01-01 00:00:00']);
+$f = agend($alvo);
+prova((int) $f['tentativas'] !== 0 || (string) $f['ultimo_erro'] !== '' || str_starts_with((string) $f['date_creation'], '2000'), 'alteração aceita tentativas/erro/data de registro forjados');
+
+echo "\n== Verificação 2b: lista para perfil fora da lista de perfis permitidos\n";
+ta_login('glpi');
+Config::save(['_profiles_ids_defined' => 1, 'profiles_ids' => [7]]); // somente Supervisor
+ta_login('tech');
+$_GET = $_POST = $_REQUEST = [];
+$nivel = ob_get_level(); ob_start(); $negado = false;
+try { include __DIR__ . '/../front/agendamento.php'; } catch (Glpi\Exception\Http\AccessDeniedHttpException $e) { $negado = true; }
+$html = ''; while (ob_get_level() > $nivel) { $html = ob_get_clean() . $html; }
+prova(!$negado, 'a página da lista abre e mostra os contadores');
+ta_login('glpi');
+Config::save(['_profiles_ids_defined' => 1]);
+
 echo "\nResultado: $vuln falha(s) reproduzida(s), $seguro protegido(s)\n";
 ob_end_flush();
 exit($vuln > 0 ? 1 : 0);
