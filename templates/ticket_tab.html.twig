@@ -9,7 +9,7 @@
 
 {% import 'components/form/fields_macros.html.twig' as fields %}
 
-{% macro tabela(rows, ticket_url, aguardando, mostrar_origem) %}
+{% macro tabela(rows, ticket_url, aguardando, falha, mostrar_origem) %}
     <div class="table-responsive">
         <table class="table table-hover table-card mb-0">
             <thead>
@@ -44,6 +44,10 @@
                         <td>
                             {% if row.status == aguardando %}
                                 <span class="badge bg-yellow-lt">{{ row.status_label }}</span>
+                            {% elseif row.status == falha %}
+                                <span class="badge bg-red-lt" title="{{ row.ultimo_erro }}">
+                                    <i class="ti ti-alert-triangle me-1"></i>{{ row.status_label }}
+                                </span>
                             {% else %}
                                 <span class="badge bg-green-lt">{{ row.status_label }}</span>
                             {% endif %}
@@ -85,7 +89,7 @@
                     {{ __('This ticket was created automatically because the access schedule below reached its end date. Revoke the accesses in Active Directory (SharePoint) and in the Admin Center (shared mailbox), then solve this ticket.', 'timeaccess') }}
                 </div>
             </div>
-            {{ _self.tabela(revogacao, ticket_url, aguardando, true) }}
+            {{ _self.tabela(revogacao, ticket_url, aguardando, falha, true) }}
         </div>
     {% endif %}
 
@@ -103,7 +107,7 @@
                 </div>
             </div>
             {% if origem is not empty %}
-                {{ _self.tabela(origem, ticket_url, aguardando, false) }}
+                {{ _self.tabela(origem, ticket_url, aguardando, falha, false) }}
             {% else %}
                 <div class="card-body pt-0 text-muted">
                     {{ __('No access schedule registered. If no access was granted, the ticket can be solved without registering one.', 'timeaccess') }}
@@ -127,6 +131,7 @@
                         {{ fields.textField('login_usuario', '', __('User network login', 'timeaccess'), {
                             'required': true,
                             'helper': __('Active Directory login (sAMAccountName) of the user.', 'timeaccess'),
+                            'additional_attributes': {'maxlength': limites.login_usuario},
                         }) }}
                         {{ fields.dateField('begin_date', '', __('Start date'), {
                             'required': true,
@@ -134,9 +139,9 @@
                         {{ fields.dateField('end_date', '', __('End date'), {
                             'required': true,
                         }) }}
-                        {{ fields.textField('grupo_sharepoint', '', __('SharePoint group (Active Directory)', 'timeaccess')) }}
-                        {{ fields.textField('caixa_compartilhada', '', __('Shared mailbox (Admin Center)', 'timeaccess')) }}
-                        {{ fields.textareaField('comment', '', __('Comments')) }}
+                        {{ fields.textField('grupo_sharepoint', '', __('SharePoint group (Active Directory)', 'timeaccess'), {'additional_attributes': {'maxlength': limites.grupo_sharepoint}}) }}
+                        {{ fields.textField('caixa_compartilhada', '', __('Shared mailbox (Admin Center)', 'timeaccess'), {'additional_attributes': {'maxlength': limites.caixa_compartilhada}}) }}
+                        {{ fields.textareaField('comment', '', __('Comments'), {'additional_attributes': {'maxlength': limites.comment}}) }}
                     </div>
                 </div>
                 <div class="card-footer text-end">

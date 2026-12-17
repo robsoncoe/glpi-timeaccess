@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.1.0
+
+Revisão de segurança e integridade dos dados. **Requer atualização do banco** (Configurar > Plugins > Atualizar).
+
+Segurança
+
+- Os campos de controle do agendamento (status, chamado de revogação, autor) não podem mais ser alterados pelo formulário. Antes, um campo extra na requisição permitia marcar um agendamento como "Concluído" sem gerar a revogação.
+- O formulário só aceita os campos editáveis (lista fechada).
+- A lista Assistência > Agendamento de acessos e os contadores mostram só os agendamentos dos chamados que o usuário pode ver (filas, observador, requerente etc.), pelas regras de visibilidade de chamados do GLPI.
+- Novo campo na configuração: perfis que podem ver os agendamentos. A interface simplificada (solicitantes) nunca vê a aba, a lista ou o menu.
+- Limite de tamanho nos campos (login: 100 caracteres, sem espaços; grupo e caixa: 255; comentário: 5.000), com mensagem clara em vez de erro de banco.
+- Os scripts de teste só rodam pela linha de comando, com a confirmação `--ambiente-de-teste`, e não vão no pacote gerado.
+
+Testes
+
+- Novos: `test_seguranca.php`, `test_falha.php` e `test_datas.php` (ver INSTALL.md).
+
+Integridade
+
+- Chamado de origem na lixeira não impede mais a revogação.
+- Antes de expurgar um chamado com agendamento pendente, o chamado de revogação é gerado na hora. Se não for possível, o expurgo é cancelado.
+- Os agendamentos são mantidos após o expurgo do chamado de origem (trilha de auditoria).
+- Alterar a data início ou fim de um agendamento exige um **motivo**. A alteração fica registrada em um acompanhamento privado no chamado de origem (quem alterou, de quanto para quanto e por quê). Opcionalmente, o técnico informa o **chamado da solicitação** (ex.: pedido de prorrogação), que é relacionado ao chamado de origem. As datas não podem mais ser alteradas por ação em massa.
+- Novo status **Falha na revogação**: quando a ação automática não consegue gerar o chamado de revogação, o agendamento fica marcado (com número de tentativas e motivo), aparece no filtro rápido em vermelho, e um acompanhamento privado é adicionado ao chamado de origem na primeira falha. A ação automática continua tentando.
+
+Documentação
+
+- INSTALL.md: aviso sobre a perda do histórico na desinstalação, como exportar os dados antes e como rodar os testes.
+
 ## 1.0.0
 
 Primeira versão do **TimeAccess**, que substitui o plugin "designacoes" e amplia o uso para qualquer acesso temporário (não só designações).

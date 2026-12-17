@@ -23,7 +23,7 @@ use Glpi\Plugin\Hooks;
 use GlpiPlugin\Timeaccess\Agendamento;
 use GlpiPlugin\Timeaccess\TicketHooks;
 
-define('PLUGIN_TIMEACCESS_VERSION', '1.0.0');
+define('PLUGIN_TIMEACCESS_VERSION', '1.1.0');
 
 // Versão mínima do GLPI (inclusiva)
 define('PLUGIN_TIMEACCESS_MIN_GLPI', '11.0.0');
@@ -48,7 +48,12 @@ function plugin_init_timeaccess(): void
         Ticket::class => [TicketHooks::class, 'preItemUpdate'],
     ];
 
-    // Limpeza quando um chamado é expurgado
+    // Antes do expurgo de um chamado: gera a revogação dos agendamentos pendentes (ou cancela o expurgo)
+    $PLUGIN_HOOKS[Hooks::PRE_ITEM_PURGE]['timeaccess'] = [
+        Ticket::class => [TicketHooks::class, 'preItemPurge'],
+    ];
+
+    // Depois do expurgo: os agendamentos são mantidos para auditoria (só registra no log)
     $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['timeaccess'] = [
         Ticket::class => [TicketHooks::class, 'itemPurge'],
     ];

@@ -78,6 +78,8 @@ class Config
      * - calendars_id: calendário do GLPI usado para gerar só em dias úteis/não feriados (0 = nenhum)
      * - somente_dias_uteis: sem calendário, gera apenas de segunda a sexta
      * - modelo_titulo / modelo_descricao: texto padrão do chamado de revogação
+     * - profiles_ids: perfis que podem ver/usar os agendamentos (JSON; vazio = todos os perfis
+     *   da interface padrão). A interface simplificada (solicitante) nunca tem acesso.
      *
      * @return array<string, mixed>
      */
@@ -94,10 +96,11 @@ class Config
             'somente_dias_uteis'          => 1,
             'modelo_titulo'               => self::MODELO_TITULO_PADRAO,
             'modelo_descricao'            => self::MODELO_DESCRICAO_PADRAO,
+            'profiles_ids'                => '[]',
         ];
     }
 
-    private const CAMPOS_TEXTO = ['itilcategories_ids', 'modelo_titulo', 'modelo_descricao'];
+    private const CAMPOS_TEXTO = ['itilcategories_ids', 'modelo_titulo', 'modelo_descricao', 'profiles_ids'];
 
     /**
      * Configuração atual. "itilcategories_ids" é devolvido como lista de inteiros.
@@ -117,6 +120,9 @@ class Config
 
         $ids = json_decode((string) $config['itilcategories_ids'], true);
         $config['itilcategories_ids'] = is_array($ids) ? array_values(array_unique(array_map('intval', $ids))) : [];
+
+        $perfis = json_decode((string) $config['profiles_ids'], true);
+        $config['profiles_ids'] = is_array($perfis) ? array_values(array_unique(array_map('intval', $perfis))) : [];
 
         if (trim($config['modelo_titulo']) === '') {
             $config['modelo_titulo'] = self::MODELO_TITULO_PADRAO;
@@ -143,6 +149,14 @@ class Config
             $ids = is_array($ids) ? $ids : [$ids];
             $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn ($id) => $id > 0)));
             $values['itilcategories_ids'] = json_encode($ids);
+        }
+
+        // Perfis com acesso (seleção múltipla)
+        if (array_key_exists('profiles_ids', $input) || isset($input['_profiles_ids_defined'])) {
+            $ids = $input['profiles_ids'] ?? [];
+            $ids = is_array($ids) ? $ids : [$ids];
+            $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn ($id) => $id > 0)));
+            $values['profiles_ids'] = json_encode($ids);
         }
 
         foreach (['modo_categorias', 'incluir_subcategorias', 'somente_dias_uteis'] as $key) {
@@ -248,6 +262,29 @@ class Config
             }
         }
         return false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Perfis
+    // ---------------------------------------------------------------------
+
+    /**
+     * O perfil ativo da sessão pode ver/usar os agendamentos?
+     *
+     * - Interface simplificada (solicitante): nunca.
+     * - Nenhum perfil selecionado na configuração: todos os perfis da interface padrão.
+     * - Caso contrário: somente os perfis selecionados.
+     */
+    public static function isPerfilPermitido(): bool
+    {
+        if (Session::getCurrentInterface() !== 'central') {
+            return false;
+        }
+        $perfis = self::get()['profiles_ids'];
+        if ($perfis === []) {
+            return true;
+        }
+        return in_array((int) ($_SESSION['glpiactiveprofile']['id'] ?? 0), $perfis, true);
     }
 
     // ---------------------------------------------------------------------

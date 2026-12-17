@@ -5,12 +5,24 @@
  * ATENÇÃO: use SOMENTE em ambiente de testes. O script cria categorias, grupos,
  * usuários e chamados, e redefine a configuração do plugin.
  *
- * Uso:  php plugins/timeaccess/tests/test_integracao.php [raiz_do_glpi] [usuario] [senha]
- *       (padrão: /var/www/glpi glpi glpi)
+ * Uso:  php plugins/timeaccess/tests/test_integracao.php --ambiente-de-teste <raiz_do_glpi> <usuario> <senha>
+ *
+ * Só roda pela linha de comando e com a confirmação --ambiente-de-teste, para não ser
+ * executado por engano em produção.
  */
-$root = rtrim($argv[1] ?? '/var/www/glpi', '/');
-$login = $argv[2] ?? 'glpi';
-$senha = $argv[3] ?? 'glpi';
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit(1);
+}
+$args = array_values(array_diff(array_slice($argv, 1), ['--ambiente-de-teste']));
+if (!in_array('--ambiente-de-teste', $argv, true) || count($args) < 3) {
+    fwrite(STDERR, "ATENÇÃO: este script cria dados e altera a configuração do plugin. Use somente em ambiente de testes.\n");
+    fwrite(STDERR, "Uso: php test_integracao.php --ambiente-de-teste <raiz_do_glpi> <usuario> <senha>\n");
+    exit(2);
+}
+$root = rtrim($args[0], '/');
+$login = $args[1];
+$senha = $args[2];
 chdir($root);
 require_once $root . '/vendor/autoload.php';
 (new \Glpi\Kernel\Kernel())->boot();
@@ -171,7 +183,7 @@ echo "\n== Lista / filtros para a gestão\n";
 $f = Agendamento::getFiltrosRapidos();
 (new Agendamento())->add(array_merge($base, ['login_usuario' => 'futuro.user', 'begin_date' => $d(30), 'end_date' => $d(200)]));
 $f = Agendamento::getFiltrosRapidos();
-check($f[0]['count'] === 1 && $f[1]['count'] === 4 && $f[2]['count'] === 5, sprintf('aguardando=%d concluídos=%d todos=%d', $f[0]['count'], $f[1]['count'], $f[2]['count']));
+check($f[0]['count'] === 1 && $f[1]['count'] === 4 && $f[2]['count'] === 0 && $f[3]['count'] === 5, sprintf('aguardando=%d concluídos=%d falha=%d todos=%d', $f[0]['count'], $f[1]['count'], $f[2]['count'], $f[3]['count']));
 
 echo "\n== Renderização\n";
 foreach ([
@@ -187,9 +199,11 @@ foreach ([
 
 echo "\n== Expurgo\n";
 $tD = $mk('Para expurgar', $cat_desig);
-(new Agendamento())->add(array_merge($base, ['tickets_id' => $tD]));
-(new Ticket())->delete(['id' => $tD], true);
-check(countElementsInTable(Agendamento::getTable(), ['tickets_id' => $tD]) === 0, 'agendamentos removidos com o chamado');
+$aD = (new Agendamento())->add(array_merge($base, ['tickets_id' => $tD]));
+check((new Ticket())->delete(['id' => $tD], true), 'chamado com agendamento pendente expurgado');
+$agD = new Agendamento();
+check($agD->getFromDB($aD), 'agendamento mantido para auditoria após o expurgo');
+check((int) $agD->fields['status'] === Agendamento::STATUS_CONCLUIDO && (int) $agD->fields['tickets_id_revogacao'] > 0, 'revogação gerada antes do expurgo (pendente não se perde)');
 
 echo "\nResultado: $ok OK, $fail falha(s)\n";
 exit($fail > 0 ? 1 : 0);

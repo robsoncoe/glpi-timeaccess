@@ -33,6 +33,12 @@
 
                 {{ fields.dropdownYesNo('incluir_subcategorias', config.incluir_subcategorias, __('Also show the tab on their subcategories', 'timeaccess')) }}
 
+                {{ fields.dropdownField('Profile', 'profiles_ids', config.profiles_ids, __('Profiles that can see the access schedules', 'timeaccess'), {
+                    'multiple': true,
+                    'condition': {'interface': 'central'},
+                    'helper': __('Leave empty to allow every profile of the standard interface. The simplified interface (requesters) never sees the access schedules.', 'timeaccess'),
+                }) }}
+
                 {# ---------------- Chamado de revogação ---------------- #}
                 {{ fields.smallTitle(__('Revocation ticket', 'timeaccess'), 'ti ti-lock-off') }}
 

@@ -18,8 +18,11 @@ use CronTask;
 use DateTime;
 use Dropdown;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\DBAL\QuerySubQuery;
+use Glpi\Search\Provider\SQLProvider;
 use Group;
 use Html;
+use ITILFollowup;
 use Session;
 use Throwable;
 use Ticket;
@@ -55,9 +58,31 @@ class Agendamento extends CommonDBChild
 
     public const STATUS_AGUARDANDO = 1;
     public const STATUS_CONCLUIDO  = 2;
+    /** A ação automática tentou e não conseguiu gerar o chamado de revogação (continua tentando). */
+    public const STATUS_FALHA      = 3;
 
-    /** Flag interna usada pela ação automática para alterar campos protegidos. */
-    private const INTERNAL_FLAG = '_timeaccess_internal';
+    /** Status em que o acesso ainda não foi revogado (editável e processado pela ação automática). */
+    public const STATUS_PENDENTES = [self::STATUS_AGUARDANDO, self::STATUS_FALHA];
+
+    /**
+     * Liberado somente pelo próprio plugin (concluir()) para gravar os campos de controle.
+     * Fica fora do $input de propósito: nada que venha do formulário consegue ativá-lo.
+     */
+    private bool $atualizacaoInterna = false;
+
+    /**
+     * Tamanho máximo de cada campo de texto (caracteres). O login fica bem acima do
+     * sAMAccountName do AD (20) e cobre logins no formato UPN (usuario@dominio).
+     */
+    public const LIMITES = [
+        'login_usuario'       => 100,
+        'grupo_sharepoint'    => 255,
+        'caixa_compartilhada' => 255,
+        'comment'             => 5000,
+    ];
+
+    /** Campos que o usuário pode informar pelo formulário. */
+    public const CAMPOS_EDITAVEIS = ['login_usuario', 'begin_date', 'end_date', 'grupo_sharepoint', 'caixa_compartilhada', 'comment'];
 
     public static function getTypeName($nb = 0)
     {
@@ -78,24 +103,65 @@ class Agendamento extends CommonDBChild
     // Direitos
     // ---------------------------------------------------------------------
 
+    // Além do direito sobre chamados, o perfil ativo precisa estar liberado na configuração
+    // (a interface simplificada / solicitante nunca tem acesso).
+
     public static function canView(): bool
     {
-        return Ticket::canView();
+        return Config::isPerfilPermitido() && Ticket::canView();
     }
 
     public static function canCreate(): bool
     {
-        return Session::haveRight('ticket', UPDATE);
+        return Config::isPerfilPermitido() && Session::haveRight('ticket', UPDATE);
     }
 
     public static function canUpdate(): bool
     {
-        return Session::haveRight('ticket', UPDATE);
+        return Config::isPerfilPermitido() && Session::haveRight('ticket', UPDATE);
     }
 
     public static function canPurge(): bool
     {
-        return Session::haveRight('ticket', UPDATE);
+        return Config::isPerfilPermitido() && Session::haveRight('ticket', UPDATE);
+    }
+
+    /**
+     * Restrição de visibilidade da lista: o usuário só vê agendamentos cujo chamado de origem
+     * (ou o chamado de revogação) ele pode ver, pelas mesmas regras de chamados do GLPI
+     * (filas/grupos, observador, requerente, atribuído...). Quem vê todos os chamados não tem restrição.
+     *
+     * @return array<int|string, mixed> Critério para o WHERE (vazio = sem restrição)
+     */
+    public static function getVisibilityCriteria(): array
+    {
+        if (Session::haveRight(Ticket::$rightname, Ticket::READALL)) {
+            return [];
+        }
+
+        $tickets = Ticket::getTable();
+        $linked  = [];
+        $query   = [
+            'SELECT' => ["$tickets.id"],
+            'FROM'   => $tickets,
+            'WHERE'  => getEntitiesRestrictCriteria($tickets),
+        ];
+        $where = SQLProvider::getDefaultWhereCriteria(Ticket::class);
+        if ($where !== []) {
+            $query['WHERE'][] = $where;
+        }
+        $join = SQLProvider::getDefaultJoinCriteria(Ticket::class, $tickets, $linked);
+        if ($join !== []) {
+            $query = array_merge_recursive($query, $join);
+        }
+
+        $table = self::getTable();
+        return [
+            'OR' => [
+                "$table.tickets_id"           => new QuerySubQuery($query),
+                "$table.tickets_id_revogacao" => new QuerySubQuery($query),
+            ],
+        ];
     }
 
     public static function canDelete(): bool
@@ -107,17 +173,18 @@ class Agendamento extends CommonDBChild
     public function canUpdateItem(): bool
     {
         // Depois que o chamado de revogação é gerado, o agendamento fica somente leitura
-        return $this->isAguardando() && parent::canUpdateItem();
+        return $this->isPendente() && parent::canUpdateItem();
     }
 
     public function canPurgeItem(): bool
     {
-        return $this->isAguardando() && parent::canPurgeItem();
+        return $this->isPendente() && parent::canPurgeItem();
     }
 
-    public function isAguardando(): bool
+    /** Acesso ainda não revogado: aguardando a data ou com falha na geração da revogação. */
+    public function isPendente(): bool
     {
-        return (int) ($this->fields['status'] ?? self::STATUS_AGUARDANDO) === self::STATUS_AGUARDANDO;
+        return in_array((int) ($this->fields['status'] ?? self::STATUS_AGUARDANDO), self::STATUS_PENDENTES, true);
     }
 
     public static function getForbiddenActionsForMenu()
@@ -138,6 +205,7 @@ class Agendamento extends CommonDBChild
         return [
             self::STATUS_AGUARDANDO => __('Waiting for end date', 'timeaccess'),
             self::STATUS_CONCLUIDO  => __('Completed - revocation ticket created', 'timeaccess'),
+            self::STATUS_FALHA      => __('Revocation failed', 'timeaccess'),
         ];
     }
 
@@ -215,6 +283,8 @@ class Agendamento extends CommonDBChild
             'field'    => 'begin_date',
             'name'     => __('Start date'),
             'datatype' => 'date',
+            // Alterar datas exige motivo: só pelo formulário do agendamento
+            'massiveaction' => false,
         ];
 
         $tab[] = [
@@ -223,6 +293,7 @@ class Agendamento extends CommonDBChild
             'field'    => 'end_date',
             'name'     => __('End date'),
             'datatype' => 'date',
+            'massiveaction' => false,
         ];
 
         $tab[] = [
@@ -288,6 +359,24 @@ class Agendamento extends CommonDBChild
             'field'         => 'date_revogacao',
             'name'          => __('Revocation ticket creation date', 'timeaccess'),
             'datatype'      => 'datetime',
+            'massiveaction' => false,
+        ];
+
+        $tab[] = [
+            'id'            => '15',
+            'table'         => self::getTable(),
+            'field'         => 'tentativas',
+            'name'          => __('Failed revocation attempts', 'timeaccess'),
+            'datatype'      => 'number',
+            'massiveaction' => false,
+        ];
+
+        $tab[] = [
+            'id'            => '16',
+            'table'         => self::getTable(),
+            'field'         => 'ultimo_erro',
+            'name'          => __('Last revocation error', 'timeaccess'),
+            'datatype'      => 'text',
             'massiveaction' => false,
         ];
 
@@ -375,24 +464,40 @@ class Agendamento extends CommonDBChild
             return $base . '?' . Toolbox::append_params($params);
         };
 
+        // Mesmas restrições da lista: entidade + chamados que o usuário pode ver
+        $table  = self::getTable();
+        $where  = getEntitiesRestrictCriteria($table);
+        $visib  = self::getVisibilityCriteria();
+        if ($visib !== []) {
+            $where[] = $visib;
+        }
+        $contar = static fn (array $extra): int => countElementsInTable($table, array_merge($where, $extra));
+
         return [
             [
                 'label' => __('Waiting for end date', 'timeaccess'),
                 'url'   => $url(self::STATUS_AGUARDANDO),
                 'icon'  => 'ti ti-hourglass',
-                'count' => countElementsInTable(self::getTable(), ['status' => self::STATUS_AGUARDANDO] + getEntitiesRestrictCriteria(self::getTable())),
+                'count' => $contar(["$table.status" => self::STATUS_AGUARDANDO]),
             ],
             [
                 'label' => __('Completed', 'timeaccess'),
                 'url'   => $url(self::STATUS_CONCLUIDO),
                 'icon'  => 'ti ti-circle-check',
-                'count' => countElementsInTable(self::getTable(), ['status' => self::STATUS_CONCLUIDO] + getEntitiesRestrictCriteria(self::getTable())),
+                'count' => $contar(["$table.status" => self::STATUS_CONCLUIDO]),
+            ],
+            [
+                'label' => __('Revocation failed', 'timeaccess'),
+                'url'   => $url(self::STATUS_FALHA),
+                'icon'  => 'ti ti-alert-triangle',
+                'count' => $contar(["$table.status" => self::STATUS_FALHA]),
+                'alerta' => true,
             ],
             [
                 'label' => __('All'),
                 'url'   => $url(null),
                 'icon'  => 'ti ti-list',
-                'count' => countElementsInTable(self::getTable(), getEntitiesRestrictCriteria(self::getTable())),
+                'count' => $contar([]),
             ],
         ];
     }
@@ -484,7 +589,9 @@ class Agendamento extends CommonDBChild
                 'caixa_compartilhada'  => $data['caixa_compartilhada'],
                 'comment'              => $data['comment'],
                 'status'               => (int) $data['status'],
-                'status_label'         => self::getStatusName((int) $data['status']),
+                'status_label'         => self::getStatusName((int) $data['status'])
+                    . ((int) $data['status'] === self::STATUS_FALHA ? ' (' . sprintf(_n('%d attempt', '%d attempts', (int) $data['tentativas'], 'timeaccess'), (int) $data['tentativas']) . ')' : ''),
+                'ultimo_erro'          => (string) ($data['ultimo_erro'] ?? ''),
                 'tickets_id'           => (int) $data['tickets_id'],
                 'tickets_id_revogacao' => (int) $data['tickets_id_revogacao'],
                 'form_url'             => self::getFormURLWithID((int) $data['id']),
@@ -517,7 +624,9 @@ class Agendamento extends CommonDBChild
             'form_action' => self::getFormURL(),
             'ticket_url'  => Ticket::getFormURL() . '?id=',
             'aguardando'  => self::STATUS_AGUARDANDO,
+            'falha'       => self::STATUS_FALHA,
             'quando'      => Config::getDescricaoDeslocamento(Config::get()['deslocamento_dias']),
+            'limites'     => self::LIMITES,
         ]);
     }
 
@@ -541,7 +650,9 @@ class Agendamento extends CommonDBChild
             'no_header'   => false,
             'readonly'    => !$this->isNewItem() && !$this->canUpdateItem(),
             'status_name' => self::getStatusName((int) ($this->fields['status'] ?? self::STATUS_AGUARDANDO)),
+            'falha'       => (int) ($this->fields['status'] ?? 0) === self::STATUS_FALHA,
             'ticket_url'  => Ticket::getFormURL() . '?id=',
+            'limites'     => self::LIMITES,
         ]);
         return true;
     }
@@ -571,6 +682,24 @@ class Agendamento extends CommonDBChild
         if (($valores['login_usuario'] ?? '') === '') {
             Session::addMessageAfterRedirect(htmlescape(__('The user network login is required.', 'timeaccess')), false, ERROR);
             return false;
+        }
+
+        // Login em uma linha só, sem espaços nem caracteres de controle
+        if (array_key_exists('login_usuario', $input) && preg_match('/[\s\x00-\x1F\x7F]/u', $input['login_usuario'])) {
+            Session::addMessageAfterRedirect(htmlescape(__('The user network login cannot contain spaces or line breaks.', 'timeaccess')), false, ERROR);
+            return false;
+        }
+
+        // Tamanho máximo de cada campo (evita erro de banco e dados truncados)
+        foreach (self::LIMITES as $campo => $limite) {
+            if (array_key_exists($campo, $input) && mb_strlen((string) $input[$campo]) > $limite) {
+                Session::addMessageAfterRedirect(
+                    htmlescape(sprintf(__('The field "%1$s" accepts at most %2$d characters.', 'timeaccess'), self::getNomeCampo($campo), $limite)),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
         }
 
         $begin = self::normalizeDate($valores['begin_date'] ?? null);
@@ -618,11 +747,8 @@ class Agendamento extends CommonDBChild
 
     public function prepareInputForAdd($input)
     {
-        // Campos controlados pelo plugin
-        if (!isset($input[self::INTERNAL_FLAG])) {
-            unset($input['status'], $input['tickets_id_revogacao'], $input['date_revogacao']);
-        }
-        unset($input[self::INTERNAL_FLAG]);
+        // Campos controlados pelo plugin: nunca vêm do formulário
+        unset($input['status'], $input['tickets_id_revogacao'], $input['date_revogacao'], $input['users_id_usuario']);
 
         $ticket = new Ticket();
         if (!$ticket->getFromDB((int) ($input['tickets_id'] ?? 0))) {
@@ -643,12 +769,12 @@ class Agendamento extends CommonDBChild
 
     public function prepareInputForUpdate($input)
     {
-        $internal = isset($input[self::INTERNAL_FLAG]);
-        unset($input[self::INTERNAL_FLAG]);
-
-        if ($internal) {
-            // Atualização feita pela ação automática: não revalida os dados
-            return parent::prepareInputForUpdate($input);
+        if ($this->atualizacaoInterna) {
+            // Atualização feita pelo próprio plugin (concluir()): grava somente os campos de controle
+            return parent::prepareInputForUpdate(array_intersect_key(
+                $input,
+                array_flip(['id', 'status', 'tickets_id_revogacao', 'date_revogacao', 'tentativas', 'ultimo_erro'])
+            ));
         }
 
         // O chamado de origem e os campos de controle não podem ser alterados pelo formulário
@@ -662,7 +788,7 @@ class Agendamento extends CommonDBChild
             $input['users_id_usuario']
         );
 
-        if (!$this->isAguardando()) {
+        if (!$this->isPendente()) {
             Session::addMessageAfterRedirect(
                 htmlescape(__('This access schedule can no longer be changed: the revocation ticket was already created.', 'timeaccess')),
                 false,
@@ -671,12 +797,135 @@ class Agendamento extends CommonDBChild
             return false;
         }
 
+        // Calculado aqui, nunca aceito do formulário
+        unset($input['_mudancas_datas']);
+
         $input = $this->validateInput($input, $this->fields);
         if ($input === false) {
             return false;
         }
 
+        // Alterar a data início ou fim exige um motivo (fica registrado no chamado de origem)
+        $mudancas = [];
+        foreach (['begin_date', 'end_date'] as $campo) {
+            if (array_key_exists($campo, $input) && (string) $input[$campo] !== (string) ($this->fields[$campo] ?? '')) {
+                $mudancas[$campo] = [(string) ($this->fields[$campo] ?? ''), (string) $input[$campo]];
+            }
+        }
+        if ($mudancas === []) {
+            unset($input['_motivo_alteracao'], $input['_chamado_solicitacao']);
+        } else {
+            $motivo = trim((string) ($input['_motivo_alteracao'] ?? ''));
+            if ($motivo === '') {
+                Session::addMessageAfterRedirect(
+                    htmlescape(__('Inform the reason for changing the start or end date.', 'timeaccess')),
+                    false,
+                    ERROR
+                );
+                return false;
+            }
+
+            $solicitacao = (int) ($input['_chamado_solicitacao'] ?? 0);
+            if ($solicitacao > 0) {
+                $ticket = new Ticket();
+                if (!$ticket->getFromDB($solicitacao) || !$ticket->canViewItem()) {
+                    Session::addMessageAfterRedirect(
+                        htmlescape(sprintf(__('Request ticket %d was not found or you cannot see it.', 'timeaccess'), $solicitacao)),
+                        false,
+                        ERROR
+                    );
+                    return false;
+                }
+            }
+
+            $input['_motivo_alteracao']    = $motivo;
+            $input['_chamado_solicitacao'] = max(0, $solicitacao);
+            $input['_mudancas_datas']      = $mudancas;
+        }
+
         return parent::prepareInputForUpdate($input);
+    }
+
+    public function post_updateItem($history = true)
+    {
+        parent::post_updateItem($history);
+
+        $mudancas = $this->input['_mudancas_datas'] ?? [];
+        if ($this->atualizacaoInterna || $mudancas === [] || array_intersect(['begin_date', 'end_date'], $this->updates) === []) {
+            return;
+        }
+        $this->registrarAlteracaoDatas(
+            $mudancas,
+            (string) $this->input['_motivo_alteracao'],
+            (int) ($this->input['_chamado_solicitacao'] ?? 0)
+        );
+    }
+
+    /**
+     * Registra no chamado de origem (acompanhamento privado) quem alterou o período do acesso,
+     * de quanto para quanto e por quê. Se informado, relaciona o chamado da solicitação.
+     *
+     * @param array<string, array{0: string, 1: string}> $mudancas
+     */
+    private function registrarAlteracaoDatas(array $mudancas, string $motivo, int $solicitacao): void
+    {
+        $origem = new Ticket();
+        if (!$origem->getFromDB((int) $this->fields['tickets_id'])) {
+            return;
+        }
+
+        $usuario = getUserName((int) Session::getLoginUserID());
+        $linhas  = [sprintf(__('Access period of %1$s changed by %2$s.', 'timeaccess'), $this->fields['login_usuario'], $usuario)];
+        if (isset($mudancas['begin_date'])) {
+            $linhas[] = sprintf(__('Start date: %1$s → %2$s', 'timeaccess'), Html::convDate($mudancas['begin_date'][0]), Html::convDate($mudancas['begin_date'][1]));
+        }
+        if (isset($mudancas['end_date'])) {
+            $linhas[] = sprintf(__('End date: %1$s → %2$s', 'timeaccess'), Html::convDate($mudancas['end_date'][0]), Html::convDate($mudancas['end_date'][1]));
+        }
+        $linhas[] = __('Reason', 'timeaccess') . ': ' . $motivo;
+        if ($solicitacao > 0) {
+            $linhas[] = sprintf(__('Request ticket: %d', 'timeaccess'), $solicitacao);
+        }
+
+        try {
+            (new ITILFollowup())->add([
+                'itemtype'   => Ticket::class,
+                'items_id'   => (int) $origem->getID(),
+                'content'    => '<p>' . implode('<br>', array_map('htmlescape', $linhas)) . '</p>',
+                'is_private' => 1,
+                '_no_reopen' => 1,
+            ]);
+
+            // Relaciona o chamado da solicitação ao chamado de origem (se ainda não estiverem)
+            if ($solicitacao > 0 && $solicitacao !== (int) $origem->getID()) {
+                $ja_ligados = countElementsInTable(Ticket_Ticket::getTable(), [
+                    'OR' => [
+                        ['tickets_id_1' => $origem->getID(), 'tickets_id_2' => $solicitacao],
+                        ['tickets_id_1' => $solicitacao, 'tickets_id_2' => $origem->getID()],
+                    ],
+                ]);
+                if ($ja_ligados === 0) {
+                    (new Ticket_Ticket())->add([
+                        'tickets_id_1' => (int) $origem->getID(),
+                        'tickets_id_2' => $solicitacao,
+                        'link'         => CommonITILObject_CommonITILObject::LINK_TO,
+                    ]);
+                }
+            }
+        } catch (Throwable $e) {
+            Toolbox::logInFile('timeaccess', sprintf("Agendamento %d: não foi possível registrar a alteração de datas: %s\n", $this->getID(), $e->getMessage()));
+        }
+    }
+
+    private static function getNomeCampo(string $campo): string
+    {
+        return match ($campo) {
+            'login_usuario'       => __('User network login', 'timeaccess'),
+            'grupo_sharepoint'    => __('SharePoint group', 'timeaccess'),
+            'caixa_compartilhada' => __('Shared mailbox', 'timeaccess'),
+            'comment'             => __('Comments'),
+            default               => $campo,
+        };
     }
 
     private static function normalizeDate(mixed $value): ?string
@@ -750,6 +999,9 @@ class Agendamento extends CommonDBChild
     /**
      * Gera um chamado de revogação para cada agendamento cuja data de geração chegou.
      *
+     * O chamado de origem NÃO precisa estar ativo: mesmo na lixeira (ou já removido),
+     * o acesso liberado continua valendo e precisa ser revogado.
+     *
      * @return array{criados: int, erros: int, mensagens: string[]}
      */
     public static function gerarRevogacoes(): array
@@ -764,34 +1016,60 @@ class Agendamento extends CommonDBChild
             ->modify(sprintf('%+d days', -$config['deslocamento_dias']))
             ->format('Y-m-d');
 
-        $table = self::getTable();
         $iterator = $DB->request([
-            'SELECT'     => ["$table.*"],
-            'FROM'       => $table,
-            'INNER JOIN' => [
-                Ticket::getTable() => [
-                    'ON' => [
-                        Ticket::getTable() => 'id',
-                        $table             => 'tickets_id',
-                    ],
-                ],
+            'FROM'  => self::getTable(),
+            'WHERE' => [
+                // Inclui os que falharam antes: a ação automática continua tentando
+                'status'   => self::STATUS_PENDENTES,
+                'end_date' => ['<=', $limite],
             ],
-            'WHERE'      => [
-                "$table.status"                    => self::STATUS_AGUARDANDO,
-                "$table.end_date"                  => ['<=', $limite],
-                Ticket::getTable() . '.is_deleted' => 0,
-            ],
-            'ORDER'      => ["$table.end_date ASC", "$table.id ASC"],
+            'ORDER' => ['end_date ASC', 'id ASC'],
         ]);
 
+        return self::revogarLinhas($iterator, $config);
+    }
+
+    /**
+     * Gera agora a revogação de todos os agendamentos pendentes de um chamado de origem.
+     * Usada antes do expurgo do chamado, para que nenhum acesso fique sem revogação.
+     *
+     * @return array{criados: int, erros: int, mensagens: string[]}
+     */
+    public static function revogarPendentesDoChamado(int $tickets_id): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $iterator = $DB->request([
+            'FROM'  => self::getTable(),
+            'WHERE' => [
+                'tickets_id' => $tickets_id,
+                'status'     => self::STATUS_PENDENTES,
+            ],
+            'ORDER' => ['id ASC'],
+        ]);
+
+        return self::revogarLinhas($iterator, Config::get());
+    }
+
+    /**
+     * @param iterable<array<string, mixed>> $linhas
+     * @param array<string, mixed>           $config
+     *
+     * @return array{criados: int, erros: int, mensagens: string[]}
+     */
+    private static function revogarLinhas(iterable $linhas, array $config): array
+    {
         $resultado = ['criados' => 0, 'erros' => 0, 'mensagens' => []];
 
-        foreach ($iterator as $row) {
+        foreach ($linhas as $row) {
             $origem_id = (int) $row['tickets_id'];
+            $motivo    = '';
             try {
-                $novo_id = self::criarChamadoRevogacao($row, $config);
+                $novo_id = self::criarChamadoRevogacao($row, $config, $motivo);
             } catch (Throwable $e) {
                 Toolbox::logInFile('timeaccess', sprintf("Erro ao gerar revogação do agendamento %d: %s\n", $row['id'], $e->getMessage()));
+                $motivo  = $e->getMessage();
                 $novo_id = 0;
             }
 
@@ -800,17 +1078,20 @@ class Agendamento extends CommonDBChild
                 $resultado['mensagens'][] = sprintf(
                     __('Failed to create the revocation ticket for ticket %d', 'timeaccess'),
                     $origem_id
-                );
+                ) . ($motivo !== '' ? ': ' . $motivo : '');
+                self::registrarFalha($row, $motivo);
                 continue;
             }
 
-            (new self())->update([
-                'id'                   => $row['id'],
-                'status'               => self::STATUS_CONCLUIDO,
-                'tickets_id_revogacao' => $novo_id,
-                'date_revogacao'       => Session::getCurrentTime(),
-                self::INTERNAL_FLAG    => true,
-            ]);
+            if (!self::concluir((int) $row['id'], $novo_id)) {
+                // O chamado foi criado, mas o agendamento não foi marcado: registra para conferência manual
+                Toolbox::logInFile('timeaccess', sprintf(
+                    "Chamado de revogação %d criado, mas o agendamento %d não foi marcado como concluído\n",
+                    $novo_id,
+                    $row['id']
+                ));
+                $resultado['erros']++;
+            }
 
             $resultado['criados']++;
             $resultado['mensagens'][] = sprintf(
@@ -825,13 +1106,144 @@ class Agendamento extends CommonDBChild
     }
 
     /**
+     * Marca o agendamento como concluído, gravando o chamado de revogação gerado.
+     * É o único caminho que altera os campos de controle (status / chamado de revogação).
+     */
+    private static function concluir(int $id, int $tickets_id_revogacao): bool
+    {
+        $agendamento = new self();
+        if (!$agendamento->getFromDB($id)) {
+            return false;
+        }
+        $agendamento->atualizacaoInterna = true;
+        try {
+            return (bool) $agendamento->update([
+                'id'                   => $id,
+                'status'               => self::STATUS_CONCLUIDO,
+                'tickets_id_revogacao' => $tickets_id_revogacao,
+                'date_revogacao'       => Session::getCurrentTime(),
+                'ultimo_erro'          => '',
+            ]);
+        } finally {
+            $agendamento->atualizacaoInterna = false;
+        }
+    }
+
+    /**
+     * Registra que a revogação não pôde ser gerada: o agendamento passa para "Falha na revogação"
+     * (a ação automática continua tentando) e, na PRIMEIRA falha, um acompanhamento privado é
+     * adicionado ao chamado de origem para avisar a fila responsável.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function registrarFalha(array $row, string $motivo): void
+    {
+        $motivo = trim($motivo) !== '' ? trim($motivo) : __('Unknown error, see the timeaccess log file.', 'timeaccess');
+        $tentativas = (int) ($row['tentativas'] ?? 0) + 1;
+
+        $agendamento = new self();
+        if (!$agendamento->getFromDB((int) $row['id'])) {
+            return;
+        }
+        $agendamento->atualizacaoInterna = true;
+        try {
+            $agendamento->update([
+                'id'          => (int) $row['id'],
+                'status'      => self::STATUS_FALHA,
+                'tentativas'  => $tentativas,
+                'ultimo_erro' => Toolbox::substr($motivo, 0, 1000),
+            ]);
+        } finally {
+            $agendamento->atualizacaoInterna = false;
+        }
+
+        // Avisa no chamado de origem só na primeira falha (as tentativas seguintes não repetem o aviso)
+        if ((int) $row['status'] === self::STATUS_FALHA) {
+            return;
+        }
+        $origem = new Ticket();
+        if (!$origem->getFromDB((int) $row['tickets_id'])) {
+            return;
+        }
+
+        $linhas = [
+            sprintf(
+                __('It was not possible to create the revocation ticket for the access of %1$s, which ended on %2$s.', 'timeaccess'),
+                $row['login_usuario'],
+                Html::convDate($row['end_date'])
+            ),
+        ];
+        if (trim((string) $row['grupo_sharepoint']) !== '') {
+            $linhas[] = __('SharePoint group', 'timeaccess') . ': ' . $row['grupo_sharepoint'];
+        }
+        if (trim((string) $row['caixa_compartilhada']) !== '') {
+            $linhas[] = __('Shared mailbox', 'timeaccess') . ': ' . $row['caixa_compartilhada'];
+        }
+        $linhas[] = __('Reason', 'timeaccess') . ': ' . $motivo;
+        $linhas[] = __('The automatic action will try again on its next run. Revoke the access manually or fix the plugin configuration.', 'timeaccess');
+
+        try {
+            (new ITILFollowup())->add([
+                'itemtype'   => Ticket::class,
+                'items_id'   => (int) $origem->getID(),
+                'content'    => '<p>' . implode('<br>', array_map('htmlescape', $linhas)) . '</p>',
+                'is_private' => 1,
+                // Não reabre o chamado de origem (normalmente já solucionado/fechado)
+                '_no_reopen' => 1,
+            ]);
+        } catch (Throwable $e) {
+            Toolbox::logInFile('timeaccess', sprintf("Agendamento %d: não foi possível adicionar o acompanhamento de falha: %s\n", $row['id'], $e->getMessage()));
+        }
+    }
+
+    /**
+     * Ponto de partida para capturar as mensagens de erro do GLPI.
+     * Na ação automática (modo cron) o GLPI não guarda as mensagens na sessão: grava em files/_log/cron.log.
+     *
+     * @return array{cron: bool, sessao: int, log: int}
+     */
+    private static function marcarMensagensDeErro(): array
+    {
+        $log = GLPI_LOG_DIR . '/cron.log';
+        clearstatcache(true, $log);
+        return [
+            'cron'   => Session::isCron(),
+            'sessao' => count($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? []),
+            'log'    => is_file($log) ? (int) filesize($log) : 0,
+        ];
+    }
+
+    /**
+     * Mensagens de erro registradas pelo GLPI desde marcarMensagensDeErro(), em texto simples.
+     *
+     * @param array{cron: bool, sessao: int, log: int} $marca
+     */
+    private static function lerMensagensDeErro(array $marca): string
+    {
+        if ($marca['cron']) {
+            $log = GLPI_LOG_DIR . '/cron.log';
+            clearstatcache(true, $log);
+            $novo = is_file($log) ? (string) @file_get_contents($log, false, null, $marca['log']) : '';
+            // Remove as linhas de data/usuário que o GLPI grava antes de cada mensagem
+            $linhas = array_filter(
+                preg_split('/\R/', $novo),
+                static fn ($l) => trim($l) !== '' && !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[/', $l)
+            );
+        } else {
+            $linhas = array_map('strval', array_slice($_SESSION['MESSAGE_AFTER_REDIRECT'][ERROR] ?? [], $marca['sessao']));
+        }
+        return trim(html_entity_decode(strip_tags(implode(' ', $linhas)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    /**
      * Valores das variáveis dos modelos de título e descrição.
      *
      * @param array<string, mixed> $row
+     * @param Ticket|null          $origem Chamado de origem (null se já não existir)
      *
      * @return array<string, string>
      */
-    public static function getVariaveis(array $row, Ticket $origem): array
+    public static function getVariaveis(array $row, ?Ticket $origem): array
     {
         $usuario = (int) ($row['users_id_usuario'] ?? 0) > 0 ? getUserName((int) $row['users_id_usuario']) : '';
 
@@ -842,8 +1254,8 @@ class Agendamento extends CommonDBChild
             '{caixa_compartilhada}' => (string) $row['caixa_compartilhada'],
             '{data_inicio}'         => (string) Html::convDate($row['begin_date']),
             '{data_fim}'            => (string) Html::convDate($row['end_date']),
-            '{chamado_origem}'      => (string) $origem->getID(),
-            '{titulo_origem}'       => (string) $origem->fields['name'],
+            '{chamado_origem}'      => (string) (int) $row['tickets_id'],
+            '{titulo_origem}'       => $origem !== null ? (string) $origem->fields['name'] : '',
             '{comentario}'          => trim((string) ($row['comment'] ?? '')),
         ];
     }
@@ -889,37 +1301,45 @@ class Agendamento extends CommonDBChild
 
     /**
      * Cria o chamado de revogação de um agendamento e o relaciona ao chamado de origem.
+     * Se o chamado de origem já não existir, o chamado é criado mesmo assim, com os dados do agendamento.
      *
      * @param array<string, mixed> $row
      * @param array<string, mixed> $config
      *
      * @return int ID do chamado criado (0 em caso de falha)
      */
-    private static function criarChamadoRevogacao(array $row, array $config): int
+    private static function criarChamadoRevogacao(array $row, array $config, string &$motivo = ''): int
     {
         $origem = new Ticket();
         if (!$origem->getFromDB((int) $row['tickets_id'])) {
-            return 0;
+            $origem = null;
+            Toolbox::logInFile('timeaccess', sprintf(
+                "Agendamento %d: chamado de origem %d não existe mais; a revogação será criada só com os dados do agendamento\n",
+                $row['id'],
+                $row['tickets_id']
+            ));
         }
 
-        // Requerentes: os mesmos do chamado de origem
         $actors = ['requester' => [], 'observer' => [], 'assign' => []];
-        foreach ($origem->getUsers(CommonITILActor::REQUESTER) as $user) {
-            $actors['requester'][] = [
-                'itemtype'          => User::class,
-                'items_id'          => (int) $user['users_id'],
-                'use_notification'  => (int) $user['use_notification'],
-                'alternative_email' => (string) $user['alternative_email'],
-            ];
-        }
-        foreach ($origem->getGroups(CommonITILActor::REQUESTER) as $group) {
-            $actors['requester'][] = ['itemtype' => Group::class, 'items_id' => (int) $group['groups_id']];
+        if ($origem !== null) {
+            // Requerentes: os mesmos do chamado de origem
+            foreach ($origem->getUsers(CommonITILActor::REQUESTER) as $user) {
+                $actors['requester'][] = [
+                    'itemtype'          => User::class,
+                    'items_id'          => (int) $user['users_id'],
+                    'use_notification'  => (int) $user['use_notification'],
+                    'alternative_email' => (string) $user['alternative_email'],
+                ];
+            }
+            foreach ($origem->getGroups(CommonITILActor::REQUESTER) as $group) {
+                $actors['requester'][] = ['itemtype' => Group::class, 'items_id' => (int) $group['groups_id']];
+            }
         }
 
         // Atribuição: grupo configurado ou os mesmos grupos técnicos do chamado de origem
         if ($config['groups_id_revogacao'] > 0) {
             $actors['assign'][] = ['itemtype' => Group::class, 'items_id' => $config['groups_id_revogacao']];
-        } else {
+        } elseif ($origem !== null) {
             foreach ($origem->getGroups(CommonITILActor::ASSIGN) as $group) {
                 $actors['assign'][] = ['itemtype' => Group::class, 'items_id' => (int) $group['groups_id']];
             }
@@ -932,28 +1352,42 @@ class Agendamento extends CommonDBChild
         $input = [
             'name'              => Toolbox::substr($titulo, 0, 250),
             'content'           => self::textoParaHtml($descricao),
-            'entities_id'       => (int) $origem->fields['entities_id'],
+            'entities_id'       => $origem !== null ? (int) $origem->fields['entities_id'] : (int) $row['entities_id'],
             'type'              => Ticket::DEMAND_TYPE,
             'itilcategories_id' => $config['itilcategories_id_revogacao'],
-            'requesttypes_id'   => (int) $origem->fields['requesttypes_id'],
-            'urgency'           => (int) $origem->fields['urgency'],
-            'impact'            => (int) $origem->fields['impact'],
-            'priority'          => (int) $origem->fields['priority'],
             '_actors'           => $actors,
         ];
+        if ($origem !== null) {
+            $input += [
+                'requesttypes_id' => (int) $origem->fields['requesttypes_id'],
+                'urgency'         => (int) $origem->fields['urgency'],
+                'impact'          => (int) $origem->fields['impact'],
+                'priority'        => (int) $origem->fields['priority'],
+            ];
+        }
+
+        // Guarda as mensagens de erro que o GLPI registrar durante a criação (campos obrigatórios,
+        // regras de negócio, plugins...) para explicar a falha no agendamento e no chamado de origem
+        $marca = self::marcarMensagensDeErro();
 
         $ticket  = new Ticket();
         $novo_id = (int) $ticket->add($input);
         if ($novo_id <= 0) {
+            $motivo = self::lerMensagensDeErro($marca);
+            if ($motivo === '') {
+                $motivo = __('The GLPI refused to create the ticket.', 'timeaccess');
+            }
             return 0;
         }
 
         // Relaciona o novo chamado ao chamado de origem
-        (new Ticket_Ticket())->add([
-            'tickets_id_1' => $novo_id,
-            'tickets_id_2' => (int) $origem->getID(),
-            'link'         => CommonITILObject_CommonITILObject::LINK_TO,
-        ]);
+        if ($origem !== null) {
+            (new Ticket_Ticket())->add([
+                'tickets_id_1' => $novo_id,
+                'tickets_id_2' => (int) $origem->getID(),
+                'link'         => CommonITILObject_CommonITILObject::LINK_TO,
+            ]);
+        }
 
         return $novo_id;
     }
