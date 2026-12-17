@@ -1,0 +1,151 @@
+{#
+ # -------------------------------------------------------------------------
+ # TimeAccess - plugin para GLPI
+ # Aba "Agendamento de acessos" exibida no chamado
+ # -------------------------------------------------------------------------
+ # @license   GPLv2+ https://www.gnu.org/licenses/gpl-2.0.html
+ # -------------------------------------------------------------------------
+ #}
+
+{% import 'components/form/fields_macros.html.twig' as fields %}
+
+{% macro tabela(rows, ticket_url, aguardando, mostrar_origem) %}
+    <div class="table-responsive">
+        <table class="table table-hover table-card mb-0">
+            <thead>
+                <tr>
+                    <th>{{ __('User network login', 'timeaccess') }}</th>
+                    <th>{{ __('Start date') }}</th>
+                    <th>{{ __('End date') }}</th>
+                    <th>{{ __('SharePoint group', 'timeaccess') }}</th>
+                    <th>{{ __('Shared mailbox', 'timeaccess') }}</th>
+                    <th>{{ __('Status') }}</th>
+                    {% if mostrar_origem %}
+                        <th>{{ __('Origin ticket', 'timeaccess') }}</th>
+                    {% else %}
+                        <th>{{ __('Revocation ticket', 'timeaccess') }}</th>
+                    {% endif %}
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>
+                            {{ row.usuario }}
+                            {% if row.comment is not empty %}
+                                <i class="ti ti-message-circle text-muted ms-1" title="{{ row.comment }}"></i>
+                            {% endif %}
+                        </td>
+                        <td class="text-nowrap">{{ row.begin_date }}</td>
+                        <td class="text-nowrap">{{ row.end_date }}</td>
+                        <td>{{ row.grupo_sharepoint|default('-') }}</td>
+                        <td>{{ row.caixa_compartilhada|default('-') }}</td>
+                        <td>
+                            {% if row.status == aguardando %}
+                                <span class="badge bg-yellow-lt">{{ row.status_label }}</span>
+                            {% else %}
+                                <span class="badge bg-green-lt">{{ row.status_label }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if mostrar_origem %}
+                                <a href="{{ ticket_url ~ row.tickets_id }}">{{ row.tickets_id }}</a>
+                            {% elseif row.tickets_id_revogacao > 0 %}
+                                <a href="{{ ticket_url ~ row.tickets_id_revogacao }}">{{ row.tickets_id_revogacao }}</a>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="{{ row.form_url }}" class="btn btn-sm btn-ghost-secondary"
+                               title="{{ row.can_update ? __('Edit') : __('View') }}">
+                                <i class="ti {{ row.can_update ? 'ti-pencil' : 'ti-eye' }}"></i>
+                            </a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endmacro %}
+
+<div class="timeaccess-tab">
+
+    {# Este chamado é um chamado de revogação gerado pelo plugin #}
+    {% if revogacao is not empty %}
+        <div class="card mb-3">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="ti ti-lock-off me-2"></i>{{ __('Accesses to revoke', 'timeaccess') }}
+                </h3>
+            </div>
+            <div class="card-body pb-0">
+                <div class="alert alert-warning mb-3">
+                    {{ __('This ticket was created automatically because the access schedule below reached its end date. Revoke the accesses in Active Directory (SharePoint) and in the Admin Center (shared mailbox), then solve this ticket.', 'timeaccess') }}
+                </div>
+            </div>
+            {{ _self.tabela(revogacao, ticket_url, aguardando, true) }}
+        </div>
+    {% endif %}
+
+    {# Agendamentos registrados neste chamado (chamado de liberação) #}
+    {% if origem is not empty or can_add %}
+        <div class="card mb-3">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="ti ti-calendar-time me-2"></i>{{ __('Access schedules registered in this ticket', 'timeaccess') }}
+                </h3>
+            </div>
+            <div class="card-body pb-0">
+                <div class="alert alert-info mb-3">
+                    {{ __('A revocation ticket will be opened automatically %s and linked to this ticket. This ticket can be solved normally.', 'timeaccess')|format(quando) }}
+                </div>
+            </div>
+            {% if origem is not empty %}
+                {{ _self.tabela(origem, ticket_url, aguardando, false) }}
+            {% else %}
+                <div class="card-body pt-0 text-muted">
+                    {{ __('No access schedule registered. If no access was granted, the ticket can be solved without registering one.', 'timeaccess') }}
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if can_add %}
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="ti ti-plus me-2"></i>{{ __('Register access schedule', 'timeaccess') }}
+                </h3>
+            </div>
+            <form method="post" action="{{ form_action }}" data-submit-once>
+                {{ fields.hiddenField('tickets_id', ticket.getID()) }}
+                {{ fields.csrfField() }}
+                <div class="card-body d-flex flex-wrap">
+                    <div class="row flex-row w-100">
+                        {{ fields.textField('login_usuario', '', __('User network login', 'timeaccess'), {
+                            'required': true,
+                            'helper': __('Active Directory login (sAMAccountName) of the user.', 'timeaccess'),
+                        }) }}
+                        {{ fields.dateField('begin_date', '', __('Start date'), {
+                            'required': true,
+                        }) }}
+                        {{ fields.dateField('end_date', '', __('End date'), {
+                            'required': true,
+                        }) }}
+                        {{ fields.textField('grupo_sharepoint', '', __('SharePoint group (Active Directory)', 'timeaccess')) }}
+                        {{ fields.textField('caixa_compartilhada', '', __('Shared mailbox (Admin Center)', 'timeaccess')) }}
+                        {{ fields.textareaField('comment', '', __('Comments')) }}
+                    </div>
+                </div>
+                <div class="card-footer text-end">
+                    <button type="submit" name="add" value="1" class="btn btn-primary">
+                        <i class="ti ti-plus"></i>
+                        <span>{{ _x('button', 'Add') }}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    {% endif %}
+</div>

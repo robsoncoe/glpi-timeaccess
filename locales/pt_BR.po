@@ -1,0 +1,209 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: timeaccess 1.0.0\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "%d day after the end date"
+msgid_plural "%d days after the end date"
+msgstr[0] "%d dia após a data fim"
+msgstr[1] "%d dias após a data fim"
+
+msgid "%d day before the end date"
+msgid_plural "%d days before the end date"
+msgstr[0] "%d dia antes da data fim"
+msgstr[1] "%d dias antes da data fim"
+
+msgid "Access schedule"
+msgid_plural "Access schedules"
+msgstr[0] "Agendamento de acesso"
+msgstr[1] "Agendamento de acessos"
+
+msgid "\"Access schedules\" tab"
+msgstr "Aba \"Agendamento de acessos\""
+
+msgid "A revocation ticket will be opened automatically %s and linked to this ticket. This ticket can be solved normally."
+msgstr "O chamado de revogação será aberto automaticamente %s e relacionado a este chamado. Este chamado pode ser solucionado normalmente."
+
+msgid "Access schedules registered in this ticket"
+msgstr "Agendamentos registrados nesse chamado"
+
+msgid "Accesses to revoke"
+msgstr "Acessos a revogar"
+
+msgid "Active Directory login (sAMAccountName) of the user."
+msgstr "Login do Active Directory (sAMAccountName) do usuário."
+
+msgid "Also show the tab on their subcategories"
+msgstr "Exibir a aba também nas subcategorias"
+
+msgid "Available variables: %s. A line whose variables are all empty is removed (e.g. \"Shared mailbox: {caixa_compartilhada}\" when there is no mailbox)."
+msgstr "Variáveis disponíveis: %s. Uma linha cujas variáveis estejam todas vazias é removida (ex.: \"Caixa compartilhada: {caixa_compartilhada}\" quando não há caixa)."
+
+msgid "Calendar (working days and holidays)"
+msgstr "Calendário (dias úteis e feriados)"
+
+msgid "Categories that show the tab"
+msgstr "Categorias que exibem a aba"
+
+msgid "Category of the revocation ticket"
+msgstr "Categoria do chamado de revogação"
+
+msgid "Completed"
+msgstr "Concluídos"
+
+msgid "Completed - revocation ticket created"
+msgstr "Concluído - chamado de revogação gerado"
+
+msgid "Configuration saved."
+msgstr "Configuração salva."
+
+msgid "Create the access revocation tickets for access schedules that reached their end date"
+msgstr "Gera os chamados de revogação dos agendamentos de acesso que chegaram à data fim"
+
+msgid "Create the revocation ticket"
+msgstr "Gerar o chamado de revogação"
+
+msgid "Default text of the revocation ticket"
+msgstr "Texto padrão do chamado de revogação"
+
+msgid "Default texts restored."
+msgstr "Textos padrão restaurados."
+
+msgid "Description"
+msgstr "Descrição"
+
+msgid "Failed to create the revocation ticket for ticket %d"
+msgstr "Falha ao gerar o chamado de revogação do chamado %d"
+
+msgid "From"
+msgstr "A partir de"
+
+msgid "In all categories"
+msgstr "Em todas as categorias"
+
+msgid "Inform at least the SharePoint group or the shared mailbox that was granted."
+msgstr "Informe ao menos o grupo do SharePoint ou a caixa compartilhada que foi liberada."
+
+msgid "Invalid ticket."
+msgstr "Chamado inválido."
+
+msgid "Leave empty to copy the technician groups of the origin ticket."
+msgstr "Deixe vazio para copiar os grupos técnicos do chamado de origem."
+
+msgid "Leave empty to create the ticket without category (business rules can still set it)."
+msgstr "Deixe vazio para criar o chamado sem categoria (as regras de negócio ainda podem defini-la)."
+
+msgid "No access schedule registered. If no access was granted, the ticket can be solved without registering one."
+msgstr "Nenhum agendamento registrado. Se nenhum acesso foi liberado, o chamado pode ser solucionado sem registrar agendamento."
+
+msgid "Not a working day: no ticket created."
+msgstr "Dia não útil: nenhum chamado gerado."
+
+msgid "Only in the selected categories"
+msgstr "Somente nas categorias selecionadas"
+
+msgid "Optional. With a calendar, tickets are only created on its working days (holidays are skipped)."
+msgstr "Opcional. Com um calendário, os chamados só são gerados nos dias úteis dele (feriados são pulados)."
+
+msgid "Origin ticket"
+msgstr "Chamado de origem"
+
+msgid "Register access schedule"
+msgstr "Registrar agendamento de acesso"
+
+msgid "Registered by"
+msgstr "Registrado por"
+
+msgid "Restore default texts"
+msgstr "Restaurar textos padrão"
+
+msgid "Revocation ticket"
+msgstr "Chamado de revogação"
+
+msgid "Revocation ticket creation date"
+msgstr "Data de geração da revogação"
+
+msgid "Revocation ticket status"
+msgstr "Status do chamado de revogação"
+
+msgid "SharePoint group"
+msgstr "Grupo do SharePoint"
+
+msgid "SharePoint group (Active Directory)"
+msgstr "Grupo do SharePoint (Active Directory)"
+
+msgid "Shared mailbox"
+msgstr "Caixa compartilhada"
+
+msgid "Shared mailbox (Admin Center)"
+msgstr "Caixa compartilhada (Admin Center)"
+
+msgid "Show the tab"
+msgstr "Exibir a aba"
+
+msgid "Start date and end date are required."
+msgstr "A data início e a data fim são obrigatórias."
+
+msgid "Technician group assigned to the revocation ticket"
+msgstr "Grupo técnico atribuído ao chamado de revogação"
+
+msgid "The automatic action runs every hour, only inside this time window."
+msgstr "A ação automática roda a cada hora, somente dentro deste horário."
+
+msgid "The category cannot be changed to one without the \"Access schedules\" tab because this ticket has access schedules registered. Remove them first."
+msgstr "A categoria não pode ser trocada por uma que não exibe a aba \"Agendamento de acessos\", porque este chamado possui agendamentos registrados. Remova-os primeiro."
+
+msgid "The end date must be equal to or after the start date."
+msgstr "A data fim deve ser igual ou posterior à data início."
+
+msgid "The revocation date has already passed: the revocation ticket will be created on the next run of the automatic action."
+msgstr "A data de revogação já passou: o chamado de revogação será gerado na próxima execução da ação automática."
+
+msgid "The revocation ticket was already created for this access schedule, so it can no longer be changed."
+msgstr "O chamado de revogação deste agendamento já foi gerado, por isso ele não pode mais ser alterado."
+
+msgid "The user network login is required."
+msgstr "O login de rede do usuário é obrigatório."
+
+msgid "This access schedule can no longer be changed: the revocation ticket was already created."
+msgstr "Este agendamento não pode mais ser alterado: o chamado de revogação já foi gerado."
+
+msgid "This ticket was created automatically because the access schedule below reached its end date. Revoke the accesses in Active Directory (SharePoint) and in the Admin Center (shared mailbox), then solve this ticket."
+msgstr "Este chamado foi gerado automaticamente porque o agendamento abaixo chegou à data fim. Revogue os acessos no Active Directory (SharePoint) e no Admin Center (caixa compartilhada) e depois solucione este chamado."
+
+msgid "Ticket %1$d created to revoke the accesses of %2$s (ticket %3$d)"
+msgstr "Chamado %1$d gerado para revogar os acessos de %2$s (chamado %3$d)"
+
+msgid "TimeAccess - configuration"
+msgstr "TimeAccess - configuração"
+
+msgid "Title"
+msgstr "Título"
+
+msgid "Until"
+msgstr "Até"
+
+msgid "Used only when \"Only in the selected categories\" is chosen. You can select more than one category."
+msgstr "Usado apenas na opção \"Somente nas categorias selecionadas\". É possível selecionar mais de uma categoria."
+
+msgid "User (GLPI)"
+msgstr "Usuário (GLPI)"
+
+msgid "User network login"
+msgstr "Login de rede do usuário"
+
+msgid "Waiting for end date"
+msgstr "Aguardando data fim"
+
+msgid "When to create the revocation ticket"
+msgstr "Quando gerar o chamado de revogação"
+
+msgid "Without calendar, create only from Monday to Friday"
+msgstr "Sem calendário, gerar somente de segunda a sexta"
+
+msgid "on the end date"
+msgstr "na data fim"

@@ -1,0 +1,93 @@
+{#
+ # -------------------------------------------------------------------------
+ # TimeAccess - plugin para GLPI
+ # Página de configuração
+ # -------------------------------------------------------------------------
+ # @license   GPLv2+ https://www.gnu.org/licenses/gpl-2.0.html
+ # -------------------------------------------------------------------------
+ #}
+
+{% import 'components/form/fields_macros.html.twig' as fields %}
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">
+            <i class="ti ti-calendar-time me-2"></i>{{ __('TimeAccess - configuration', 'timeaccess') }}
+        </h3>
+    </div>
+    <form method="post" action="{{ action }}" data-submit-once>
+        {{ fields.csrfField() }}
+        <div class="card-body d-flex flex-wrap">
+            <div class="row flex-row w-100">
+
+                {# ---------------- Exibição da aba ---------------- #}
+                {{ fields.smallTitle(__('"Access schedules" tab', 'timeaccess'), 'ti ti-layout-sidebar') }}
+
+                {{ fields.dropdownArrayField('modo_categorias', config.modo_categorias, modos, __('Show the tab', 'timeaccess')) }}
+
+                {{ fields.dropdownField('ITILCategory', 'itilcategories_ids', config.itilcategories_ids, __('Categories that show the tab', 'timeaccess'), {
+                    'multiple': true,
+                    'entity': -1,
+                    'helper': __('Used only when "Only in the selected categories" is chosen. You can select more than one category.', 'timeaccess'),
+                }) }}
+
+                {{ fields.dropdownYesNo('incluir_subcategorias', config.incluir_subcategorias, __('Also show the tab on their subcategories', 'timeaccess')) }}
+
+                {# ---------------- Chamado de revogação ---------------- #}
+                {{ fields.smallTitle(__('Revocation ticket', 'timeaccess'), 'ti ti-lock-off') }}
+
+                {{ fields.dropdownField('ITILCategory', 'itilcategories_id_revogacao', config.itilcategories_id_revogacao, __('Category of the revocation ticket', 'timeaccess'), {
+                    'entity': -1,
+                    'helper': __('Leave empty to create the ticket without category (business rules can still set it).', 'timeaccess'),
+                }) }}
+
+                {{ fields.dropdownField('Group', 'groups_id_revogacao', config.groups_id_revogacao, __('Technician group assigned to the revocation ticket', 'timeaccess'), {
+                    'entity': -1,
+                    'condition': {'is_assign': 1},
+                    'helper': __('Leave empty to copy the technician groups of the origin ticket.', 'timeaccess'),
+                }) }}
+
+                {# ---------------- Quando gerar ---------------- #}
+                {{ fields.smallTitle(__('When to create the revocation ticket', 'timeaccess'), 'ti ti-clock') }}
+
+                {{ fields.dropdownArrayField('deslocamento_dias', config.deslocamento_dias, deslocamento, __('Create the revocation ticket', 'timeaccess')) }}
+
+                {{ fields.dropdownArrayField('hora_inicio', horario.hora_inicio, horas_inicio, __('From', 'timeaccess'), {
+                    'helper': __('The automatic action runs every hour, only inside this time window.', 'timeaccess'),
+                }) }}
+
+                {{ fields.dropdownArrayField('hora_fim', horario.hora_fim, horas_fim, __('Until', 'timeaccess')) }}
+
+                {{ fields.dropdownField('Calendar', 'calendars_id', config.calendars_id, __('Calendar (working days and holidays)', 'timeaccess'), {
+                    'entity': -1,
+                    'helper': __('Optional. With a calendar, tickets are only created on its working days (holidays are skipped).', 'timeaccess'),
+                }) }}
+
+                {{ fields.dropdownYesNo('somente_dias_uteis', config.somente_dias_uteis, __('Without calendar, create only from Monday to Friday', 'timeaccess')) }}
+
+                {# ---------------- Texto padrão ---------------- #}
+                {{ fields.smallTitle(__('Default text of the revocation ticket', 'timeaccess'), 'ti ti-file-text') }}
+
+                {{ fields.textField('modelo_titulo', config.modelo_titulo, __('Title', 'timeaccess'), {
+                    'full_width': true,
+                }) }}
+
+                {{ fields.textareaField('modelo_descricao', config.modelo_descricao, __('Description', 'timeaccess'), {
+                    'full_width': true,
+                    'rows': 12,
+                    'helper': __('Available variables: %s. A line whose variables are all empty is removed (e.g. "Shared mailbox: {caixa_compartilhada}" when there is no mailbox).', 'timeaccess')|format(variaveis),
+                }) }}
+            </div>
+        </div>
+        <div class="card-footer d-flex justify-content-between">
+            <button type="submit" name="restaurar_modelos" value="1" class="btn btn-outline-secondary" formnovalidate>
+                <i class="ti ti-restore"></i>
+                <span>{{ __('Restore default texts', 'timeaccess') }}</span>
+            </button>
+            <button type="submit" name="update" value="1" class="btn btn-primary">
+                <i class="ti ti-device-floppy"></i>
+                <span>{{ _x('button', 'Save') }}</span>
+            </button>
+        </div>
+    </form>
+</div>

@@ -1,0 +1,27 @@
+<root>
+   <name>TimeAccess</name>
+   <key>timeaccess</key>
+   <state>stable</state>
+   <description>
+      <short>
+         <pt_BR>Agendamento de acessos: registra no chamado os acessos temporários e gera o chamado de revogação após a data fim.</pt_BR>
+         <en>Access scheduling: registers temporary accesses on tickets and opens the revocation ticket after the end date.</en>
+      </short>
+      <long>
+         <pt_BR>Adiciona a aba "Agendamento de acessos" aos chamados das categorias configuradas (ou de todas). Após a data fim de cada agendamento, uma ação automática abre, dentro do horário e dos dias úteis configurados, um chamado de revogação (grupo do SharePoint e caixa compartilhada) com texto padrão e relacionado ao chamado de origem, permitindo solucionar o chamado de liberação sem mantê-lo pendente.</pt_BR>
+      </long>
+   </description>
+   <authors>
+      <author>Robson Coe</author>
+   </authors>
+   <versions>
+      <version>
+         <num>1.0.0</num>
+         <compatibility>~11.0.0</compatibility>
+      </version>
+   </versions>
+   <langs>
+      <lang>pt_BR</lang>
+   </langs>
+   <license>GPLv2+</license>
+</root>
