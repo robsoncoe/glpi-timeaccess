@@ -14,18 +14,33 @@ Session::checkLoginUser();
 
 $agendamento = new Agendamento();
 
+/**
+ * Repassa somente os campos que o formulário pode alterar (lista fechada).
+ * Campos de controle (status, chamado de revogação, entidade, autor...) nunca vêm do POST.
+ *
+ * @param string[] $extras
+ *
+ * @return array<string, mixed>
+ */
+$filtrar = static function (array $post, array $extras): array {
+    return array_intersect_key($post, array_flip(array_merge(Agendamento::CAMPOS_EDITAVEIS, $extras)));
+};
+
 if (isset($_POST['add'])) {
-    $agendamento->check(-1, CREATE, $_POST);
-    $agendamento->add($_POST);
+    $input = $filtrar($_POST, ['tickets_id']);
+    $agendamento->check(-1, CREATE, $input);
+    $agendamento->add($input);
     Html::back();
 } elseif (isset($_POST['update'])) {
-    $agendamento->check((int) $_POST['id'], UPDATE);
-    $agendamento->update($_POST);
+    // Motivo e chamado da solicitação: exigidos quando a data início ou fim muda
+    $input = $filtrar($_POST, ['id', '_motivo_alteracao', '_chamado_solicitacao']);
+    $agendamento->check((int) ($input['id'] ?? 0), UPDATE);
+    $agendamento->update($input);
     Html::back();
 } elseif (isset($_POST['purge'])) {
-    $agendamento->check((int) $_POST['id'], PURGE);
+    $agendamento->check((int) ($_POST['id'] ?? 0), PURGE);
     $tickets_id = (int) $agendamento->fields['tickets_id'];
-    $agendamento->delete($_POST, true);
+    $agendamento->delete(['id' => $agendamento->getID()], true);
     Html::redirect(Ticket::getFormURLWithID($tickets_id));
 }
 

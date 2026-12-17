@@ -207,3 +207,88 @@ msgstr "Sem calendário, gerar somente de segunda a sexta"
 
 msgid "on the end date"
 msgstr "na data fim"
+
+msgid "%d revocation ticket was created now because this ticket had a pending access schedule."
+msgid_plural "%d revocation tickets were created now because this ticket had pending access schedules."
+msgstr[0] "%d chamado de revogação foi gerado agora porque este chamado tinha um agendamento de acesso pendente."
+msgstr[1] "%d chamados de revogação foram gerados agora porque este chamado tinha agendamentos de acesso pendentes."
+
+msgid "The ticket was not purged: it was not possible to create the revocation ticket of a pending access schedule."
+msgstr "O chamado não foi expurgado: não foi possível gerar o chamado de revogação de um agendamento de acesso pendente."
+
+msgid "Profiles that can see the access schedules"
+msgstr "Perfis que podem ver os agendamentos de acesso"
+
+msgid "Leave empty to allow every profile of the standard interface. The simplified interface (requesters) never sees the access schedules."
+msgstr "Deixe vazio para liberar todos os perfis da interface padrão. A interface simplificada (solicitantes) nunca vê os agendamentos de acesso."
+
+msgid "The user network login cannot contain spaces or line breaks."
+msgstr "O login de rede do usuário não pode conter espaços nem quebras de linha."
+
+msgid "The field \"%1$s\" accepts at most %2$d characters."
+msgstr "O campo \"%1$s\" aceita no máximo %2$d caracteres."
+
+msgid "Revocation failed"
+msgstr "Falha na revogação"
+
+msgid "Reason"
+msgstr "Motivo"
+
+msgid "Unknown error, see the timeaccess log file."
+msgstr "Erro desconhecido, veja o arquivo de log timeaccess."
+
+msgid "The GLPI refused to create the ticket."
+msgstr "O GLPI recusou a criação do chamado."
+
+msgid "It was not possible to create the revocation ticket for the access of %1$s, which ended on %2$s."
+msgstr "Não foi possível gerar o chamado de revogação do acesso de %1$s, que venceu em %2$s."
+
+msgid "The automatic action will try again on its next run. Revoke the access manually or fix the plugin configuration."
+msgstr "A ação automática tentará novamente na próxima execução. Revogue o acesso manualmente ou corrija a configuração do plugin."
+
+msgid "The automatic action could not create the revocation ticket (%d attempts). It will try again on its next run. Revoke the access manually or fix the plugin configuration."
+msgstr "A ação automática não conseguiu gerar o chamado de revogação (%d tentativas). Ela tentará novamente na próxima execução. Revogue o acesso manualmente ou corrija a configuração do plugin."
+
+msgid "Failed revocation attempts"
+msgstr "Tentativas de revogação com falha"
+
+msgid "Last revocation error"
+msgstr "Último erro de revogação"
+
+msgid "%d attempt"
+msgid_plural "%d attempts"
+msgstr[0] "%d tentativa"
+msgstr[1] "%d tentativas"
+
+msgid "Inform the reason for changing the start or end date."
+msgstr "Informe o motivo da alteração da data início ou fim."
+
+msgid "Request ticket %d was not found or you cannot see it."
+msgstr "O chamado da solicitação %d não foi encontrado ou você não tem permissão para vê-lo."
+
+msgid "Access period of %1$s changed by %2$s."
+msgstr "Período do acesso de %1$s alterado por %2$s."
+
+msgid "Start date: %1$s → %2$s"
+msgstr "Data início: %1$s → %2$s"
+
+msgid "End date: %1$s → %2$s"
+msgstr "Data fim: %1$s → %2$s"
+
+msgid "Request ticket: %d"
+msgstr "Chamado da solicitação: %d"
+
+msgid "Change of the access period"
+msgstr "Alteração do período de acesso"
+
+msgid "Reason for the change"
+msgstr "Motivo da alteração"
+
+msgid "Required when the start or end date is changed. It is recorded in the origin ticket with your name."
+msgstr "Obrigatório ao alterar a data início ou fim. Fica registrado no chamado de origem, com o seu nome."
+
+msgid "Request ticket"
+msgstr "Chamado da solicitação"
+
+msgid "Optional. Number of the ticket that asked for the change (for example, an extension request). It will be linked to the origin ticket."
+msgstr "Opcional. Número do chamado que pediu a alteração (por exemplo, um pedido de prorrogação). Ele será relacionado ao chamado de origem."

@@ -13,6 +13,7 @@ namespace GlpiPlugin\Timeaccess;
 use CommonDBTM;
 use Session;
 use Ticket;
+use Toolbox;
 
 /**
  * Hooks aplicados sobre os chamados.
@@ -51,23 +52,78 @@ class TicketHooks
     }
 
     /**
-     * Quando um chamado é expurgado, remove os agendamentos registrados nele
-     * e desfaz a referência caso ele fosse um chamado de revogação.
+     * Antes de expurgar um chamado: os agendamentos ainda pendentes dele têm a revogação
+     * gerada agora, para que nenhum acesso liberado fique sem revogação.
+     * Se alguma revogação falhar, o expurgo é cancelado.
+     */
+    public static function preItemPurge(CommonDBTM $item): void
+    {
+        if (!$item instanceof Ticket || !is_array($item->input)) {
+            return;
+        }
+
+        $pendentes = countElementsInTable(Agendamento::getTable(), [
+            'tickets_id' => $item->getID(),
+            'status'     => Agendamento::STATUS_PENDENTES,
+        ]);
+        if ($pendentes === 0) {
+            return;
+        }
+
+        $resultado = Agendamento::revogarPendentesDoChamado($item->getID());
+        Toolbox::logInFile('timeaccess', sprintf(
+            "Expurgo do chamado %d: %d chamado(s) de revogação gerado(s) antecipadamente, %d erro(s)\n",
+            $item->getID(),
+            $resultado['criados'],
+            $resultado['erros']
+        ));
+
+        if ($resultado['criados'] > 0) {
+            Session::addMessageAfterRedirect(
+                htmlescape(sprintf(
+                    _n(
+                        '%d revocation ticket was created now because this ticket had a pending access schedule.',
+                        '%d revocation tickets were created now because this ticket had pending access schedules.',
+                        $resultado['criados'],
+                        'timeaccess'
+                    ),
+                    $resultado['criados']
+                )),
+                false,
+                WARNING
+            );
+        }
+
+        if ($resultado['erros'] > 0) {
+            // Cancela o expurgo: o agendamento pendente não pode se perder
+            $item->input = false;
+            Session::addMessageAfterRedirect(
+                htmlescape(__('The ticket was not purged: it was not possible to create the revocation ticket of a pending access schedule.', 'timeaccess')),
+                false,
+                ERROR
+            );
+        }
+    }
+
+    /**
+     * Quando um chamado é expurgado, os agendamentos dele são MANTIDOS (trilha de auditoria:
+     * quem teve acesso, a quê e quando). Só fica registrado no log do plugin.
      */
     public static function itemPurge(CommonDBTM $item): void
     {
-        /** @var \DBmysql $DB */
-        global $DB;
-
         if (!$item instanceof Ticket) {
             return;
         }
 
-        $DB->delete(Agendamento::getTable(), ['tickets_id' => $item->getID()]);
-        $DB->update(
-            Agendamento::getTable(),
-            ['tickets_id_revogacao' => 0],
-            ['tickets_id_revogacao' => $item->getID()]
-        );
+        $origem    = Agendamento::countForOrigin($item->getID());
+        $revogacao = Agendamento::countForRevogacao($item->getID());
+        if ($origem > 0 || $revogacao > 0) {
+            Toolbox::logInFile('timeaccess', sprintf(
+                "Chamado %d expurgado: %d agendamento(s) de origem e %d de revogação mantidos para auditoria\n",
+                $item->getID(),
+                $origem,
+                $revogacao
+            ));
+        }
     }
 }

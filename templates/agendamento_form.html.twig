@@ -13,6 +13,18 @@
 {% block more_fields %}
     {% set opts = {'readonly': readonly} %}
 
+    {% if falha %}
+        <div class="col-12 mb-3">
+            <div class="alert alert-danger mb-0">
+                <i class="ti ti-alert-triangle me-1"></i>
+                {{ __('The automatic action could not create the revocation ticket (%d attempts). It will try again on its next run. Revoke the access manually or fix the plugin configuration.', 'timeaccess')|format(item.fields['tentativas']) }}
+                {% if item.fields['ultimo_erro'] is not empty %}
+                    <div class="mt-2"><strong>{{ __('Reason', 'timeaccess') }}:</strong> {{ item.fields['ultimo_erro'] }}</div>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+
     {% if readonly %}
         <div class="col-12 mb-3">
             <div class="alert alert-warning mb-0">
@@ -27,11 +39,11 @@
         __('Origin ticket', 'timeaccess')
     ) }}
 
-    {{ fields.textField('login_usuario', item.fields['login_usuario'], __('User network login', 'timeaccess'), opts|merge({'required': true})) }}
+    {{ fields.textField('login_usuario', item.fields['login_usuario'], __('User network login', 'timeaccess'), opts|merge({'required': true, 'additional_attributes': {'maxlength': limites.login_usuario}})) }}
     {{ fields.dateField('begin_date', item.fields['begin_date'], __('Start date'), opts|merge({'required': true})) }}
     {{ fields.dateField('end_date', item.fields['end_date'], __('End date'), opts|merge({'required': true})) }}
-    {{ fields.textField('grupo_sharepoint', item.fields['grupo_sharepoint'], __('SharePoint group (Active Directory)', 'timeaccess'), opts) }}
-    {{ fields.textField('caixa_compartilhada', item.fields['caixa_compartilhada'], __('Shared mailbox (Admin Center)', 'timeaccess'), opts) }}
+    {{ fields.textField('grupo_sharepoint', item.fields['grupo_sharepoint'], __('SharePoint group (Active Directory)', 'timeaccess'), opts|merge({'additional_attributes': {'maxlength': limites.grupo_sharepoint}})) }}
+    {{ fields.textField('caixa_compartilhada', item.fields['caixa_compartilhada'], __('Shared mailbox (Admin Center)', 'timeaccess'), opts|merge({'additional_attributes': {'maxlength': limites.caixa_compartilhada}})) }}
     {{ fields.readOnlyField('status', status_name, __('Status')) }}
 
     {% if item.fields['tickets_id_revogacao'] > 0 %}
@@ -43,5 +55,17 @@
         {{ fields.readOnlyField('date_revogacao', item.fields['date_revogacao']|formatted_datetime, __('Revocation ticket creation date', 'timeaccess')) }}
     {% endif %}
 
-    {{ fields.textareaField('comment', item.fields['comment'], __('Comments'), opts) }}
+    {{ fields.textareaField('comment', item.fields['comment'], __('Comments'), opts|merge({'additional_attributes': {'maxlength': limites.comment}})) }}
+
+    {% if not readonly and not item.isNewItem() %}
+        {{ fields.smallTitle(__('Change of the access period', 'timeaccess'), 'ti ti-calendar-event') }}
+        {{ fields.textareaField('_motivo_alteracao', '', __('Reason for the change', 'timeaccess'), {
+            'rows': 2,
+            'helper': __('Required when the start or end date is changed. It is recorded in the origin ticket with your name.', 'timeaccess'),
+        }) }}
+        {{ fields.numberField('_chamado_solicitacao', '', __('Request ticket', 'timeaccess'), {
+            'min': 0,
+            'helper': __('Optional. Number of the ticket that asked for the change (for example, an extension request). It will be linked to the origin ticket.', 'timeaccess'),
+        }) }}
+    {% endif %}
 {% endblock %}

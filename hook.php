@@ -42,6 +42,8 @@ function plugin_timeaccess_install(): bool
                 `status` tinyint NOT NULL DEFAULT '1',
                 `tickets_id_revogacao` int {$sign} NOT NULL DEFAULT '0' COMMENT 'Chamado de revogação gerado',
                 `date_revogacao` timestamp NULL DEFAULT NULL,
+                `tentativas` int NOT NULL DEFAULT '0' COMMENT 'Tentativas sem sucesso de gerar a revogação',
+                `ultimo_erro` text COMMENT 'Motivo da última falha ao gerar a revogação',
                 `users_id` int {$sign} NOT NULL DEFAULT '0' COMMENT 'Quem registrou',
                 `date_creation` timestamp NULL DEFAULT NULL,
                 `date_mod` timestamp NULL DEFAULT NULL,
@@ -57,6 +59,11 @@ function plugin_timeaccess_install(): bool
             ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;"
         );
     }
+
+    // 1.1.0: registro das falhas na geração da revogação (status 3 = "Falha na revogação")
+    $migration->addField($table, 'tentativas', "int NOT NULL DEFAULT '0'", ['after' => 'date_revogacao']);
+    $migration->addField($table, 'ultimo_erro', 'text', ['after' => 'tentativas']);
+    $migration->migrationOneTable($table);
 
     // Colunas padrão da lista Assistência > Agendamento de acessos
     if (countElementsInTable('glpi_displaypreferences', ['itemtype' => Agendamento::class, 'users_id' => 0]) === 0) {
@@ -94,7 +101,24 @@ function plugin_timeaccess_install(): bool
 }
 
 /**
+ * Restrição padrão da busca (Assistência > Agendamento de acessos): cada usuário vê somente
+ * os agendamentos dos chamados que ele pode ver.
+ *
+ * @return array<int|string, mixed>
+ */
+function plugin_timeaccess_addDefaultWhere($itemtype): array
+{
+    if ($itemtype === Agendamento::class) {
+        return Agendamento::getVisibilityCriteria();
+    }
+    return [];
+}
+
+/**
  * Desinstalação do plugin: remove a tabela, a configuração e a ação automática.
+ *
+ * ATENÇÃO: apaga também o histórico dos agendamentos (quem teve acesso, a quê e até quando).
+ * Exporte os dados antes de desinstalar (ver INSTALL.md).
  */
 function plugin_timeaccess_uninstall(): bool
 {

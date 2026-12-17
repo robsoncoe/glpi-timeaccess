@@ -1,2 +1,4 @@
 # Normaliza o fim de linha para LF no repositório
 * text=auto
+# O pacote gerado (git archive / zip do GitHub) não leva os testes
+tests/ export-ignore
