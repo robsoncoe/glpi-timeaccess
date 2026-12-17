@@ -260,35 +260,45 @@ msgid_plural "%d attempts"
 msgstr[0] "%d tentativa"
 msgstr[1] "%d tentativas"
 
-msgid "Inform the reason for changing the start or end date."
-msgstr "Informe o motivo da alteração da data início ou fim."
 
 msgid "Request ticket %d was not found or you cannot see it."
 msgstr "O chamado da solicitação %d não foi encontrado ou você não tem permissão para vê-lo."
 
-msgid "Access period of %1$s changed by %2$s."
-msgstr "Período do acesso de %1$s alterado por %2$s."
 
-msgid "Start date: %1$s → %2$s"
-msgstr "Data início: %1$s → %2$s"
 
-msgid "End date: %1$s → %2$s"
-msgstr "Data fim: %1$s → %2$s"
 
 msgid "Request ticket: %d"
 msgstr "Chamado da solicitação: %d"
 
-msgid "Change of the access period"
-msgstr "Alteração do período de acesso"
 
-msgid "Reason for the change"
-msgstr "Motivo da alteração"
 
-msgid "Required when the start or end date is changed. It is recorded in the origin ticket with your name."
-msgstr "Obrigatório ao alterar a data início ou fim. Fica registrado no chamado de origem, com o seu nome."
 
 msgid "Request ticket"
 msgstr "Chamado da solicitação"
 
 msgid "Optional. Number of the ticket that asked for the change (for example, an extension request). It will be linked to the origin ticket."
 msgstr "Opcional. Número do chamado que pediu a alteração (por exemplo, um pedido de prorrogação). Ele será relacionado ao chamado de origem."
+
+msgid "Inform the reason for the change (user login, dates, SharePoint group or shared mailbox)."
+msgstr "Informe o motivo da alteração (login, datas, grupo do SharePoint ou caixa compartilhada)."
+
+msgid "Inform the reason for deleting this access schedule: its revocation ticket will no longer be created."
+msgstr "Informe o motivo da exclusão deste agendamento: o chamado de revogação dele não será mais gerado."
+
+msgid "Access schedule of %1$s deleted by %2$s. Its revocation ticket will not be created."
+msgstr "Agendamento de acesso de %1$s excluído por %2$s. O chamado de revogação não será gerado."
+
+msgid "Period: %1$s to %2$s"
+msgstr "Período: %1$s a %2$s"
+
+msgid "Access schedule of %1$s changed by %2$s."
+msgstr "Agendamento de acesso de %1$s alterado por %2$s."
+
+msgid "Change or deletion"
+msgstr "Alteração ou exclusão"
+
+msgid "Reason for the change or deletion"
+msgstr "Motivo da alteração ou exclusão"
+
+msgid "Required when changing the user login, dates, SharePoint group or shared mailbox, and when deleting the schedule. It is recorded in the origin ticket with your name."
+msgstr "Obrigatório ao alterar o login, as datas, o grupo do SharePoint ou a caixa compartilhada, e ao excluir o agendamento. Fica registrado no chamado de origem, com o seu nome."

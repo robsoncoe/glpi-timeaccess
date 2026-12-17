@@ -58,10 +58,10 @@
     {{ fields.textareaField('comment', item.fields['comment'], __('Comments'), opts|merge({'additional_attributes': {'maxlength': limites.comment}})) }}
 
     {% if not readonly and not item.isNewItem() %}
-        {{ fields.smallTitle(__('Change of the access period', 'timeaccess'), 'ti ti-calendar-event') }}
-        {{ fields.textareaField('_motivo_alteracao', '', __('Reason for the change', 'timeaccess'), {
+        {{ fields.smallTitle(__('Change or deletion', 'timeaccess'), 'ti ti-calendar-event') }}
+        {{ fields.textareaField('_motivo_alteracao', '', __('Reason for the change or deletion', 'timeaccess'), {
             'rows': 2,
-            'helper': __('Required when the start or end date is changed. It is recorded in the origin ticket with your name.', 'timeaccess'),
+            'helper': __('Required when changing the user login, dates, SharePoint group or shared mailbox, and when deleting the schedule. It is recorded in the origin ticket with your name.', 'timeaccess'),
         }) }}
         {{ fields.numberField('_chamado_solicitacao', '', __('Request ticket', 'timeaccess'), {
             'min': 0,

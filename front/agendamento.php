@@ -9,9 +9,15 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\Exception\Http\AccessDeniedHttpException;
 use GlpiPlugin\Timeaccess\Agendamento;
 
 Session::checkRightsOr('ticket', [Ticket::READALL, Ticket::READMY, Ticket::READGROUP, Ticket::READASSIGN, UPDATE]);
+
+// Perfis fora da lista configurada (e a interface simplificada) não veem a lista nem os contadores
+if (!Agendamento::canView()) {
+    throw new AccessDeniedHttpException();
+}
 
 Html::header(Agendamento::getTabLabel(), '', 'helpdesk', Agendamento::class);
 

@@ -23,7 +23,7 @@ use Glpi\Plugin\Hooks;
 use GlpiPlugin\Timeaccess\Agendamento;
 use GlpiPlugin\Timeaccess\TicketHooks;
 
-define('PLUGIN_TIMEACCESS_VERSION', '1.1.0');
+define('PLUGIN_TIMEACCESS_VERSION', '1.1.1');
 
 // Versão mínima do GLPI (inclusiva)
 define('PLUGIN_TIMEACCESS_MIN_GLPI', '11.0.0');

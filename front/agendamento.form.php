@@ -40,7 +40,15 @@ if (isset($_POST['add'])) {
 } elseif (isset($_POST['purge'])) {
     $agendamento->check((int) ($_POST['id'] ?? 0), PURGE);
     $tickets_id = (int) $agendamento->fields['tickets_id'];
-    $agendamento->delete(['id' => $agendamento->getID()], true);
+    // Excluir um agendamento pendente exige motivo (registrado no chamado de origem)
+    $agendamento->delete([
+        'id'                => $agendamento->getID(),
+        '_motivo_alteracao' => $_POST['_motivo_alteracao'] ?? '',
+    ], true);
+    if ($agendamento->getFromDB($agendamento->getID())) {
+        // Não excluído (ex.: sem motivo): volta ao formulário com a mensagem
+        Html::back();
+    }
     Html::redirect(Ticket::getFormURLWithID($tickets_id));
 }
 

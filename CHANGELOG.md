@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1
+
+Segundo pente-fino de segurança. Não altera o banco de dados, mas o GLPI pede para atualizar o plugin (Configurar > Plugins > Atualizar).
+
+- A lista Assistência > Agendamento de acessos (e os contadores) não abre para perfis fora da lista de perfis permitidos.
+- Os campos de controle (status, tentativas, último erro, autor, datas de registro) não podem mais ser informados por nenhum caminho, inclusive pela API REST; antes só o formulário era protegido.
+- Alterar o login, o grupo do SharePoint ou a caixa compartilhada também exige motivo (antes só as datas), registrado no chamado de origem com o valor antigo e o novo.
+- Excluir um agendamento pendente exige motivo e fica registrado no chamado de origem, porque a revogação deixa de ser gerada.
+- Motivo e número do chamado da solicitação em formato inválido são recusados.
+- Testes: casos novos em `test_seguranca.php` e `test_datas.php`.
+
 ## 1.1.0
 
 Revisão de segurança e integridade dos dados. **Requer atualização do banco** (Configurar > Plugins > Atualizar).

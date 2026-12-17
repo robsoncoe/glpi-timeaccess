@@ -84,6 +84,12 @@ class Agendamento extends CommonDBChild
     /** Campos que o usuário pode informar pelo formulário. */
     public const CAMPOS_EDITAVEIS = ['login_usuario', 'begin_date', 'end_date', 'grupo_sharepoint', 'caixa_compartilhada', 'comment'];
 
+    /**
+     * Campos que definem O QUE será revogado e QUANDO: alterá-los (ou excluir o agendamento)
+     * exige um motivo, registrado no chamado de origem.
+     */
+    public const CAMPOS_COM_MOTIVO = ['login_usuario', 'begin_date', 'end_date', 'grupo_sharepoint', 'caixa_compartilhada'];
+
     public static function getTypeName($nb = 0)
     {
         return _n('Access schedule', 'Access schedules', $nb, 'timeaccess');
@@ -747,8 +753,9 @@ class Agendamento extends CommonDBChild
 
     public function prepareInputForAdd($input)
     {
-        // Campos controlados pelo plugin: nunca vêm do formulário
-        unset($input['status'], $input['tickets_id_revogacao'], $input['date_revogacao'], $input['users_id_usuario']);
+        // Lista fechada: campos de controle (status, tentativas, autor, datas de registro...) nunca vêm
+        // de fora, seja pelo formulário, pela API REST ou por qualquer outro caminho
+        $input = array_intersect_key($input, array_flip([...self::CAMPOS_EDITAVEIS, 'tickets_id']));
 
         $ticket = new Ticket();
         if (!$ticket->getFromDB((int) ($input['tickets_id'] ?? 0))) {
@@ -777,15 +784,11 @@ class Agendamento extends CommonDBChild
             ));
         }
 
-        // O chamado de origem e os campos de controle não podem ser alterados pelo formulário
-        unset(
-            $input['tickets_id'],
-            $input['entities_id'],
-            $input['status'],
-            $input['tickets_id_revogacao'],
-            $input['date_revogacao'],
-            $input['users_id'],
-            $input['users_id_usuario']
+        // Lista fechada: o chamado de origem e os campos de controle não podem ser alterados
+        // (formulário, API REST, ação em massa...). "_mudancas" é calculado aqui, nunca aceito de fora.
+        $input = array_intersect_key(
+            $input,
+            array_flip([...self::CAMPOS_EDITAVEIS, 'id', '_motivo_alteracao', '_chamado_solicitacao'])
         );
 
         if (!$this->isPendente()) {
@@ -797,17 +800,14 @@ class Agendamento extends CommonDBChild
             return false;
         }
 
-        // Calculado aqui, nunca aceito do formulário
-        unset($input['_mudancas_datas']);
-
         $input = $this->validateInput($input, $this->fields);
         if ($input === false) {
             return false;
         }
 
-        // Alterar a data início ou fim exige um motivo (fica registrado no chamado de origem)
+        // Alterar o login, as datas, o grupo ou a caixa exige um motivo (fica registrado no chamado de origem)
         $mudancas = [];
-        foreach (['begin_date', 'end_date'] as $campo) {
+        foreach (self::CAMPOS_COM_MOTIVO as $campo) {
             if (array_key_exists($campo, $input) && (string) $input[$campo] !== (string) ($this->fields[$campo] ?? '')) {
                 $mudancas[$campo] = [(string) ($this->fields[$campo] ?? ''), (string) $input[$campo]];
             }
@@ -815,17 +815,24 @@ class Agendamento extends CommonDBChild
         if ($mudancas === []) {
             unset($input['_motivo_alteracao'], $input['_chamado_solicitacao']);
         } else {
-            $motivo = trim((string) ($input['_motivo_alteracao'] ?? ''));
+            $motivo = self::lerMotivo($input);
             if ($motivo === '') {
                 Session::addMessageAfterRedirect(
-                    htmlescape(__('Inform the reason for changing the start or end date.', 'timeaccess')),
+                    htmlescape(__('Inform the reason for the change (user login, dates, SharePoint group or shared mailbox).', 'timeaccess')),
                     false,
                     ERROR
                 );
                 return false;
             }
 
-            $solicitacao = (int) ($input['_chamado_solicitacao'] ?? 0);
+            // Número do chamado da solicitação: vazio ou só dígitos
+            $bruto = $input['_chamado_solicitacao'] ?? '';
+            $bruto = is_scalar($bruto) ? trim((string) $bruto) : 'x';
+            if ($bruto !== '' && !ctype_digit($bruto)) {
+                Session::addMessageAfterRedirect(htmlescape(__('Invalid ticket.', 'timeaccess')), false, ERROR);
+                return false;
+            }
+            $solicitacao = (int) $bruto;
             if ($solicitacao > 0) {
                 $ticket = new Ticket();
                 if (!$ticket->getFromDB($solicitacao) || !$ticket->canViewItem()) {
@@ -839,22 +846,29 @@ class Agendamento extends CommonDBChild
             }
 
             $input['_motivo_alteracao']    = $motivo;
-            $input['_chamado_solicitacao'] = max(0, $solicitacao);
-            $input['_mudancas_datas']      = $mudancas;
+            $input['_chamado_solicitacao'] = $solicitacao;
+            $input['_mudancas']            = $mudancas;
         }
 
         return parent::prepareInputForUpdate($input);
+    }
+
+    /** Motivo informado (texto simples; qualquer outro tipo conta como vazio). */
+    private static function lerMotivo(array $input): string
+    {
+        $motivo = $input['_motivo_alteracao'] ?? '';
+        return is_string($motivo) ? trim($motivo) : '';
     }
 
     public function post_updateItem($history = true)
     {
         parent::post_updateItem($history);
 
-        $mudancas = $this->input['_mudancas_datas'] ?? [];
-        if ($this->atualizacaoInterna || $mudancas === [] || array_intersect(['begin_date', 'end_date'], $this->updates) === []) {
+        $mudancas = $this->input['_mudancas'] ?? [];
+        if ($this->atualizacaoInterna || $mudancas === [] || array_intersect(array_keys($mudancas), $this->updates) === []) {
             return;
         }
-        $this->registrarAlteracaoDatas(
+        $this->registrarNoChamadoDeOrigem(
             $mudancas,
             (string) $this->input['_motivo_alteracao'],
             (int) ($this->input['_chamado_solicitacao'] ?? 0)
@@ -862,12 +876,41 @@ class Agendamento extends CommonDBChild
     }
 
     /**
-     * Registra no chamado de origem (acompanhamento privado) quem alterou o período do acesso,
-     * de quanto para quanto e por quê. Se informado, relaciona o chamado da solicitação.
-     *
-     * @param array<string, array{0: string, 1: string}> $mudancas
+     * Excluir um agendamento pendente cancela a revogação: exige motivo, como as alterações.
      */
-    private function registrarAlteracaoDatas(array $mudancas, string $motivo, int $solicitacao): void
+    public function pre_deleteItem()
+    {
+        if (!$this->isPendente()) {
+            return true;
+        }
+        if (self::lerMotivo((array) $this->input) === '') {
+            Session::addMessageAfterRedirect(
+                htmlescape(__('Inform the reason for deleting this access schedule: its revocation ticket will no longer be created.', 'timeaccess')),
+                false,
+                ERROR
+            );
+            return false;
+        }
+        return true;
+    }
+
+    public function post_purgeItem()
+    {
+        parent::post_purgeItem();
+
+        $motivo = self::lerMotivo((array) $this->input);
+        if ($motivo !== '' && in_array((int) ($this->fields['status'] ?? 0), self::STATUS_PENDENTES, true)) {
+            $this->registrarNoChamadoDeOrigem(null, $motivo, 0);
+        }
+    }
+
+    /**
+     * Registra no chamado de origem (acompanhamento privado) quem alterou ou excluiu o agendamento,
+     * o que mudou e por quê. Se informado, relaciona o chamado da solicitação.
+     *
+     * @param array<string, array{0: string, 1: string}>|null $mudancas null = exclusão
+     */
+    private function registrarNoChamadoDeOrigem(?array $mudancas, string $motivo, int $solicitacao): void
     {
         $origem = new Ticket();
         if (!$origem->getFromDB((int) $this->fields['tickets_id'])) {
@@ -875,12 +918,25 @@ class Agendamento extends CommonDBChild
         }
 
         $usuario = getUserName((int) Session::getLoginUserID());
-        $linhas  = [sprintf(__('Access period of %1$s changed by %2$s.', 'timeaccess'), $this->fields['login_usuario'], $usuario)];
-        if (isset($mudancas['begin_date'])) {
-            $linhas[] = sprintf(__('Start date: %1$s → %2$s', 'timeaccess'), Html::convDate($mudancas['begin_date'][0]), Html::convDate($mudancas['begin_date'][1]));
-        }
-        if (isset($mudancas['end_date'])) {
-            $linhas[] = sprintf(__('End date: %1$s → %2$s', 'timeaccess'), Html::convDate($mudancas['end_date'][0]), Html::convDate($mudancas['end_date'][1]));
+        if ($mudancas === null) {
+            $linhas = [
+                sprintf(__('Access schedule of %1$s deleted by %2$s. Its revocation ticket will not be created.', 'timeaccess'), $this->fields['login_usuario'], $usuario),
+                sprintf(__('Period: %1$s to %2$s', 'timeaccess'), Html::convDate($this->fields['begin_date']), Html::convDate($this->fields['end_date'])),
+            ];
+            foreach (['grupo_sharepoint', 'caixa_compartilhada'] as $campo) {
+                if (trim((string) $this->fields[$campo]) !== '') {
+                    $linhas[] = self::getNomeCampo($campo) . ': ' . $this->fields[$campo];
+                }
+            }
+        } else {
+            $linhas = [sprintf(__('Access schedule of %1$s changed by %2$s.', 'timeaccess'), $mudancas['login_usuario'][0] ?? $this->fields['login_usuario'], $usuario)];
+            foreach ($mudancas as $campo => [$antes, $depois]) {
+                if (in_array($campo, ['begin_date', 'end_date'], true)) {
+                    $antes  = Html::convDate($antes);
+                    $depois = Html::convDate($depois);
+                }
+                $linhas[] = sprintf('%1$s: %2$s → %3$s', self::getNomeCampo($campo), $antes !== '' ? $antes : '-', $depois !== '' ? $depois : '-');
+            }
         }
         $linhas[] = __('Reason', 'timeaccess') . ': ' . $motivo;
         if ($solicitacao > 0) {
@@ -913,13 +969,15 @@ class Agendamento extends CommonDBChild
                 }
             }
         } catch (Throwable $e) {
-            Toolbox::logInFile('timeaccess', sprintf("Agendamento %d: não foi possível registrar a alteração de datas: %s\n", $this->getID(), $e->getMessage()));
+            Toolbox::logInFile('timeaccess', sprintf("Agendamento %d: não foi possível registrar a alteração no chamado de origem: %s\n", $this->getID(), $e->getMessage()));
         }
     }
 
     private static function getNomeCampo(string $campo): string
     {
         return match ($campo) {
+            'begin_date'          => __('Start date'),
+            'end_date'            => __('End date'),
             'login_usuario'       => __('User network login', 'timeaccess'),
             'grupo_sharepoint'    => __('SharePoint group', 'timeaccess'),
             'caixa_compartilhada' => __('Shared mailbox', 'timeaccess'),
