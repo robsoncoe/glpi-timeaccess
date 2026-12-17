@@ -76,7 +76,7 @@ function plugin_version_timeaccess(): array
         'version'       => PLUGIN_TIMEACCESS_VERSION,
         'author'        => 'Robson Coe',
         'license'       => 'GPLv2+',
-        'homepage'      => '',
+        'homepage'      => 'https://github.com/robsoncoe/glpi-timeaccess',
         'csp_compliant' => true,
         'requirements'  => [
             'glpi' => [
